@@ -118,7 +118,9 @@ closeDBConnection($conn);
     </div>
 
     <div class="nav-actions">
-      <a href="<?php echo esc(getAddListingPath()); ?>" class="listing-btn" id="listing-link">Add a Listing</a>
+      <?php if (isAdminUser()): ?>
+        <a href="pages/admin-listings.php" class="listing-btn" id="listing-link">Listing Controller</a>
+      <?php endif; ?>
       <div class="user-menu" data-user-menu>
         <button type="button" class="user-menu-toggle" data-user-menu-toggle aria-expanded="false">
           <span class="right">
@@ -128,7 +130,9 @@ closeDBConnection($conn);
           <i class="fa-solid fa-chevron-down user-menu-chevron" aria-hidden="true"></i>
         </button>
         <div class="user-dropdown" data-user-dropdown>
-          <a href="my-listings.php" class="user-dropdown-link">View My Listings</a>
+          <?php if (isAdminUser()): ?>
+            <a href="pages/admin-listings.php" class="user-dropdown-link">Listing Controller</a>
+          <?php endif; ?>
           <a href="php/logout.php" class="user-dropdown-link user-dropdown-link-danger">Logout</a>
         </div>
       </div>

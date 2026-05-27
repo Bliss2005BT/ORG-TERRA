@@ -5,7 +5,7 @@ require_once __DIR__ . '/includes/bootstrap.php';
 
 $isLoggedIn = isUserLoggedIn();
 $exploreUrl = $isLoggedIn ? 'search.php' : 'index.php';
-$addPropertyUrl = getAddListingPath();
+$addPropertyUrl = isAdminUser() ? 'pages/admin-listings.php' : 'search.php';
 
 $services = [
     [
@@ -154,7 +154,9 @@ function renderServiceIcon(string $icon): string
                 <div id="auth-buttons" data-preserve-auth-buttons="true">
                     <?php if ($isLoggedIn): ?>
                         <a href="search.php" class="btn-login">Explore</a>
-                        <a href="<?php echo esc($addPropertyUrl); ?>" class="btn-start">Add Property</a>
+                        <?php if (isAdminUser()): ?>
+                            <a href="<?php echo esc($addPropertyUrl); ?>" class="btn-start">Listing Controller</a>
+                        <?php endif; ?>
                     <?php else: ?>
                         <a href="#" class="btn-login" onclick="openAuthModal('login'); return false;">Login</a>
                         <a href="#" class="btn-start" onclick="openAuthModal('register'); return false;">Start investing</a>

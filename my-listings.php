@@ -5,7 +5,6 @@ require_once __DIR__ . '/includes/bootstrap.php';
 requireLogin('index.php');
 
 $userId = (int) getCurrentUserId();
-$activeSubscription = getActiveSubscription();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && requestString($_POST, 'action') === 'delete_listing') {
     $listingId = (int) requestString($_POST, 'listing_id');
@@ -47,9 +46,9 @@ $listings = getListingsForUser($userId);
     </div>
     <div class="nav-actions">
       <a href="search.php" class="secondary-nav-link">Search</a>
-      <a href="<?php echo esc(getAddListingPath()); ?>" class="listing-btn">
-        <?php echo esc(getAddListingCtaLabel($activeSubscription)); ?>
-      </a>
+      <?php if (isAdminUser()): ?>
+        <a href="pages/admin-listings.php" class="listing-btn">Listing Controller</a>
+      <?php endif; ?>
       <div class="user-menu" data-user-menu>
         <button type="button" class="user-menu-toggle" data-user-menu-toggle aria-expanded="false">
           <span class="right">
@@ -59,7 +58,9 @@ $listings = getListingsForUser($userId);
           <i class="fa-solid fa-chevron-down user-menu-chevron" aria-hidden="true"></i>
         </button>
         <div class="user-dropdown" data-user-dropdown>
-          <a href="my-listings.php" class="user-dropdown-link">View My Listings</a>
+          <?php if (isAdminUser()): ?>
+            <a href="pages/admin-listings.php" class="user-dropdown-link">Listing Controller</a>
+          <?php endif; ?>
           <a href="php/logout.php" class="user-dropdown-link user-dropdown-link-danger">Logout</a>
         </div>
       </div>

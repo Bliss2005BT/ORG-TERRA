@@ -2,7 +2,210 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/bootstrap.php';
-requireAdmin('../search.php');
+
+$adminLoginError = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && requestString($_POST, 'action') === 'admin_login') {
+    $adminUsername = requestString($_POST, 'admin_username');
+    $adminPassword = requestString($_POST, 'admin_password');
+
+    if (authenticateAdminPanel($adminUsername, $adminPassword)) {
+        setAdminPanelAuthenticated();
+        setFlash('success', 'Admin login successful.');
+        redirectTo('admin-listings.php');
+    }
+
+    $adminLoginError = 'Invalid admin username or password.';
+}
+
+if (!canAccessAdminPanel()) {
+    $pageTitle = 'Admin Login';
+    ?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?php echo esc($pageTitle); ?> | <?php echo esc(APP_NAME); ?></title>
+    <link rel="icon" type="image/png" href="../assets/web icon.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/app.css?v=admin-login-2">
+    <style>
+        * { box-sizing: border-box; }
+        html, body { margin: 0; min-height: 100%; }
+        body.admin-login-body {
+            min-height: 100vh;
+            display: grid;
+            place-items: center;
+            padding: 32px 18px;
+            color: #0f172a;
+            font-family: 'Inter', Arial, sans-serif;
+            background:
+                linear-gradient(115deg, rgba(15, 23, 42, 0.82), rgba(15, 118, 110, 0.42)),
+                url('../assets/farm-5836815_1920.jpg') center/cover no-repeat;
+        }
+        .admin-login-shell {
+            width: min(100%, 980px);
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 430px;
+            align-items: stretch;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            border-radius: 24px;
+            background: rgba(255, 255, 255, 0.14);
+            box-shadow: 0 34px 90px rgba(2, 6, 23, 0.34);
+            backdrop-filter: blur(16px);
+        }
+        .admin-login-shell::before {
+            content: "Listing Controller";
+            display: flex;
+            align-items: end;
+            min-height: 560px;
+            padding: 36px;
+            color: #fff;
+            font-family: 'Montserrat', Arial, sans-serif;
+            font-size: clamp(34px, 5vw, 62px);
+            font-weight: 800;
+            line-height: 0.98;
+            text-shadow: 0 18px 44px rgba(0, 0, 0, 0.32);
+        }
+        .admin-login-panel {
+            width: 100%;
+            padding: 38px;
+            background: rgba(255, 255, 255, 0.97);
+        }
+        .admin-login-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 34px;
+            font-family: 'Montserrat', Arial, sans-serif;
+            font-size: 17px;
+            font-weight: 800;
+        }
+        .admin-login-brand img {
+            width: 42px;
+            height: 42px;
+            object-fit: contain;
+            flex: 0 0 auto;
+        }
+        .admin-login-kicker {
+            margin: 0 0 8px;
+            color: #0f766e;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+        .admin-login-panel h1 {
+            margin: 0;
+            font-family: 'Montserrat', Arial, sans-serif;
+            font-size: 34px;
+            line-height: 1.05;
+        }
+        .admin-login-copy {
+            margin: 10px 0 24px;
+            color: #64748b;
+            line-height: 1.55;
+        }
+        .admin-login-error {
+            margin: 0 0 16px;
+            padding: 12px 14px;
+            border-radius: 10px;
+            background: #fee2e2;
+            color: #991b1b;
+            font-weight: 700;
+        }
+        .admin-login-form {
+            display: grid;
+            gap: 11px;
+        }
+        .admin-login-form label {
+            color: #334155;
+            font-weight: 700;
+        }
+        .admin-login-form input {
+            width: 100%;
+            min-height: 52px;
+            padding: 0 16px;
+            border: 1px solid rgba(15, 23, 42, 0.12);
+            border-radius: 12px;
+            font: inherit;
+            background: #f8fafc;
+            color: #0f172a;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+        }
+        .admin-login-form input:focus {
+            border-color: #0f766e;
+            background: #fff;
+            outline: 3px solid rgba(15, 118, 110, 0.16);
+        }
+        .admin-login-form button {
+            min-height: 52px;
+            margin-top: 12px;
+            border: 0;
+            border-radius: 12px;
+            background: #000;
+            color: #fff;
+            font: inherit;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 16px 30px rgba(0, 0, 0, 0.18);
+            transition: transform 0.18s ease, box-shadow 0.18s ease;
+        }
+        .admin-login-form button:hover {
+            transform: translateY(-1px);
+            background: #171717;
+            box-shadow: 0 20px 36px rgba(0, 0, 0, 0.24);
+        }
+        @media (max-width: 780px) {
+            body.admin-login-body { padding: 18px; }
+            .admin-login-shell { grid-template-columns: 1fr; }
+            .admin-login-shell::before {
+                min-height: 170px;
+                padding: 26px;
+                font-size: 38px;
+            }
+            .admin-login-panel { padding: 28px 22px; }
+            .admin-login-brand { margin-bottom: 24px; }
+        }
+    </style>
+</head>
+<body class="app-body admin-login-body">
+    <main class="admin-login-shell">
+        <section class="admin-login-panel" aria-labelledby="admin-login-heading">
+            <div class="admin-login-brand">
+                <img src="../assets/logo_black.png" alt="Terra Invest logo">
+                <span>Terra Invest Co.</span>
+            </div>
+            <p class="admin-login-kicker">Admin access</p>
+            <h1 id="admin-login-heading">Login to continue</h1>
+            <p class="admin-login-copy">Enter the admin credentials to open the listing controller.</p>
+
+            <?php if ($adminLoginError !== ''): ?>
+                <p class="admin-login-error" role="alert"><?php echo esc($adminLoginError); ?></p>
+            <?php endif; ?>
+
+            <form method="post" class="admin-login-form" autocomplete="off">
+                <input type="hidden" name="action" value="admin_login">
+                <label for="admin-username">Email</label>
+                <input id="admin-username" type="email" name="admin_username" autocomplete="username" required autofocus>
+
+                <label for="admin-password">Password</label>
+                <input id="admin-password" type="password" name="admin_password" autocomplete="current-password" required>
+
+                <button type="submit">Login</button>
+            </form>
+        </section>
+    </main>
+</body>
+</html>
+    <?php
+    exit();
+}
+
+requireAdmin('admin-listings.php');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && requestString($_POST, 'action') === 'delete_listing') {
     $listingId = (int) requestString($_POST, 'listing_id');
@@ -24,7 +227,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && requestString($_POST, 'action') ===
         setFlash('error', 'Unable to delete listing.');
     }
 
-    redirectTo('pages/admin-listings.php');
+    redirectTo('admin-listings.php');
 }
 
 $conn = getDBConnection();

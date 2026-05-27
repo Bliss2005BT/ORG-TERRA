@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/bootstrap.php';
-requireAdmin('../search.php');
+requireAdmin('admin-listings.php');
 $subscriptionCheckEnabled = false;
 $subscription = [
     'plan_type' => 'featured',

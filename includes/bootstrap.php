@@ -106,19 +106,11 @@ function isSubscriptionCheckEnabled(): bool
 
 function getAddListingPath(string $prefix = ''): string
 {
-    if (isAdminUser()) {
-        return $prefix . 'pages/admin-listings.php';
-    }
-
     return $prefix . 'my-listings.php';
 }
 
 function getAddListingCtaLabel(?array $subscription = null): string
 {
-    if (isAdminUser()) {
-        return 'Admin Upload';
-    }
-
     return 'My Listings';
 }
 
@@ -178,6 +170,30 @@ function isUserLoggedIn(): bool
     return !empty($_SESSION['user_id']);
 }
 
+function isAdminPanelAuthenticated(): bool
+{
+    return !empty($_SESSION['admin_panel_authenticated']);
+}
+
+function authenticateAdminPanel(string $username, string $password): bool
+{
+    $expectedUsername = strtolower(trim((string) ADMIN_PANEL_USERNAME));
+    $submittedUsername = strtolower(trim($username));
+
+    if (!hash_equals($expectedUsername, $submittedUsername)) {
+        return false;
+    }
+
+    return hash_equals((string) ADMIN_PANEL_PASSWORD, $password);
+}
+
+function setAdminPanelAuthenticated(): void
+{
+    session_regenerate_id(true);
+    $_SESSION['admin_panel_authenticated'] = true;
+    $_SESSION['admin_panel_username'] = (string) ADMIN_PANEL_USERNAME;
+}
+
 
 function getAdminEmails(): array
 {
@@ -200,12 +216,15 @@ function isAdminUser(): bool
     return in_array(strtolower(getCurrentUserEmail()), getAdminEmails(), true);
 }
 
+function canAccessAdminPanel(): bool
+{
+    return isAdminPanelAuthenticated() || isAdminUser();
+}
+
 function requireAdmin(string $redirect = 'search.php'): void
 {
-    requireLogin($redirect);
-
-    if (!isAdminUser()) {
-        setFlash('error', 'Only admin users can upload listings.');
+    if (!canAccessAdminPanel()) {
+        setFlash('error', 'Please log in as admin to continue.');
         redirectTo($redirect);
     }
 }
@@ -237,16 +256,28 @@ function setAuthenticatedUser(array $user): void
 
 function getCurrentUserId(): ?int
 {
+    if (!isUserLoggedIn() && isAdminPanelAuthenticated()) {
+        return (int) ADMIN_PANEL_USER_ID;
+    }
+
     return isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
 }
 
 function getCurrentUserName(): string
 {
+    if (!isUserLoggedIn() && isAdminPanelAuthenticated()) {
+        return 'Admin';
+    }
+
     return $_SESSION['user_name'] ?? 'Guest';
 }
 
 function getCurrentUserEmail(): string
 {
+    if (!isUserLoggedIn() && isAdminPanelAuthenticated()) {
+        return (string) ($_SESSION['admin_panel_username'] ?? ADMIN_PANEL_USERNAME);
+    }
+
     return $_SESSION['user_email'] ?? '';
 }
 

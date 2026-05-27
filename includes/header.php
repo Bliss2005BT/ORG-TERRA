@@ -28,7 +28,7 @@ $flash = getFlash();
         </div>
         <div class="nav-actions">
             <a href="../search.php" class="secondary-nav-link">Search</a>
-            <?php if (isAdminUser()): ?>
+            <?php if (isAdminPanelAuthenticated()): ?>
                 <a href="../pages/admin-listings.php" class="listing-btn">Listing Controller</a>
             <?php endif; ?>
             <div class="user-menu" data-user-menu>
@@ -40,7 +40,7 @@ $flash = getFlash();
                     <i class="fa-solid fa-chevron-down user-menu-chevron" aria-hidden="true"></i>
                 </button>
                 <div class="user-dropdown" data-user-dropdown>
-                    <?php if (isAdminUser()): ?>
+                    <?php if (isAdminPanelAuthenticated()): ?>
                         <a href="../pages/admin-listings.php" class="user-dropdown-link">Listing Controller</a>
                     <?php endif; ?>
                     <a href="../php/logout.php" class="user-dropdown-link user-dropdown-link-danger">Logout</a>

@@ -2,7 +2,6 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/bootstrap.php';
-$activeSubscription = getActiveSubscription();
 $flash = getFlash();
 ?>
 <!DOCTYPE html>
@@ -29,9 +28,9 @@ $flash = getFlash();
         </div>
         <div class="nav-actions">
             <a href="../search.php" class="secondary-nav-link">Search</a>
-            <a href="<?php echo esc(getAddListingPath('../')); ?>" class="listing-btn">
-                <?php echo esc(getAddListingCtaLabel($activeSubscription)); ?>
-            </a>
+            <?php if (isAdminUser()): ?>
+                <a href="../pages/admin-listings.php" class="listing-btn">Listing Controller</a>
+            <?php endif; ?>
             <div class="user-menu" data-user-menu>
                 <button type="button" class="user-menu-toggle" data-user-menu-toggle aria-expanded="false">
                     <span class="right">
@@ -41,7 +40,9 @@ $flash = getFlash();
                     <i class="fa-solid fa-chevron-down user-menu-chevron" aria-hidden="true"></i>
                 </button>
                 <div class="user-dropdown" data-user-dropdown>
-                    <a href="../my-listings.php" class="user-dropdown-link">View My Listings</a>
+                    <?php if (isAdminUser()): ?>
+                        <a href="../pages/admin-listings.php" class="user-dropdown-link">Listing Controller</a>
+                    <?php endif; ?>
                     <a href="../php/logout.php" class="user-dropdown-link user-dropdown-link-danger">Logout</a>
                 </div>
             </div>

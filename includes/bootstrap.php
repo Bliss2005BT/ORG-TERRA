@@ -183,7 +183,7 @@ function getAdminEmails(): array
 {
     $raw = getenv('ADMIN_EMAILS');
     if ($raw === false || trim($raw) === '') {
-        return ['admin@terrainvest.local'];
+        return ['admin@terrainvest.local', 'terrainverst@gmail.com'];
     }
 
     $emails = array_filter(array_map(static fn ($email): string => strtolower(trim((string) $email)), explode(',', $raw)), static fn ($email): bool => $email !== '');

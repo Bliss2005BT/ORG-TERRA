@@ -79,7 +79,6 @@ $listings = getListingsForUser($userId);
           <h1>My Listings</h1>
           <p class="page-subtext"><?php echo esc((string) count($listings)); ?> listing(s) published from your account.</p>
         </div>
-        <a href="pages/add-listing.php" class="btn-dark">Add New Listing</a>
       </div>
 
       <?php if (!$listings): ?>

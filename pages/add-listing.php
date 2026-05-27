@@ -2,10 +2,17 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/bootstrap.php';
-requireLogin();
-$subscriptionCheckEnabled = isSubscriptionCheckEnabled();
-$subscription = requireSubscription();
-$pageTitle = 'Add Listing';
+requireAdmin('../search.php');
+$subscriptionCheckEnabled = false;
+$subscription = [
+    'plan_type' => 'featured',
+    'plan_name' => 'Admin',
+    'listing_limit' => 0,
+    'image_limit' => 0,
+    'video_allowed' => true,
+    'youtube_allowed' => true,
+];
+$pageTitle = 'Admin · Upload Listing';
 $activeListingCount = $subscriptionCheckEnabled ? countActiveListingsForUser((int) getCurrentUserId()) : 0;
 
 $formData = [
@@ -247,7 +254,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ],
             ]);
 
-            setFlash('success', 'Document uploaded successfully');
+            setFlash('success', 'Listing uploaded successfully');
             redirectTo('../pages/view-listing.php?id=' . $listingId);
         } catch (Throwable $exception) {
             if (isset($stmt) && $stmt instanceof mysqli_stmt) {

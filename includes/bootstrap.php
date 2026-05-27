@@ -106,16 +106,20 @@ function isSubscriptionCheckEnabled(): bool
 
 function getAddListingPath(string $prefix = ''): string
 {
-    return $prefix . (isSubscriptionCheckEnabled() ? 'pages/subscription.php' : 'pages/add-listing.php');
+    if (isAdminUser()) {
+        return $prefix . 'pages/admin-listings.php';
+    }
+
+    return $prefix . 'my-listings.php';
 }
 
 function getAddListingCtaLabel(?array $subscription = null): string
 {
-    if (!isSubscriptionCheckEnabled()) {
-        return 'Add a Listing';
+    if (isAdminUser()) {
+        return 'Admin Upload';
     }
 
-    return $subscription ? 'Add a Listing' : 'Choose Plan';
+    return 'My Listings';
 }
 
 function getSubscriptionPlans(): array
@@ -172,6 +176,38 @@ function getSubscriptionPlans(): array
 function isUserLoggedIn(): bool
 {
     return !empty($_SESSION['user_id']);
+}
+
+
+function getAdminEmails(): array
+{
+    $raw = getenv('ADMIN_EMAILS');
+    if ($raw === false || trim($raw) === '') {
+        return ['admin@terrainvest.local'];
+    }
+
+    $emails = array_filter(array_map(static fn ($email): string => strtolower(trim((string) $email)), explode(',', $raw)), static fn ($email): bool => $email !== '');
+
+    return array_values(array_unique($emails));
+}
+
+function isAdminUser(): bool
+{
+    if (!isUserLoggedIn()) {
+        return false;
+    }
+
+    return in_array(strtolower(getCurrentUserEmail()), getAdminEmails(), true);
+}
+
+function requireAdmin(string $redirect = 'search.php'): void
+{
+    requireLogin($redirect);
+
+    if (!isAdminUser()) {
+        setFlash('error', 'Only admin users can upload listings.');
+        redirectTo($redirect);
+    }
 }
 
 function isJsonRequest(): bool

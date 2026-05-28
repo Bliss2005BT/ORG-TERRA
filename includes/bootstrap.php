@@ -25,6 +25,30 @@ if (session_status() === PHP_SESSION_NONE) {
         }
     }
 
+    $requestUri = (string) ($_SERVER['REQUEST_URI'] ?? '');
+    $scriptName = (string) ($_SERVER['SCRIPT_NAME'] ?? '');
+    $isAdminRequest = str_contains($requestUri, '/admin/') || str_contains($scriptName, '/admin/');
+
+    if ($isAdminRequest) {
+        session_name('ADMINSESSID');
+        session_set_cookie_params([
+            'lifetime' => 0,
+            'path' => '/admin',
+            'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    } else {
+        session_name('USERSESSID');
+        session_set_cookie_params([
+            'lifetime' => 0,
+            'path' => '/',
+            'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+
     session_start();
 }
 
@@ -170,9 +194,24 @@ function isUserLoggedIn(): bool
     return !empty($_SESSION['user_id']);
 }
 
+function isAdminAuthenticated(): bool
+{
+    return !empty($_SESSION['admin_id']);
+}
+
 function isAdminPanelAuthenticated(): bool
 {
-    return !empty($_SESSION['admin_panel_authenticated']);
+    return isAdminAuthenticated();
+}
+
+function getCurrentAdminId(): ?int
+{
+    return isset($_SESSION['admin_id']) ? (int) $_SESSION['admin_id'] : null;
+}
+
+function getCurrentAdminName(): string
+{
+    return $_SESSION['admin_username'] ?? 'Admin';
 }
 
 function authenticateAdminPanel(string $username, string $password): bool
@@ -187,17 +226,15 @@ function authenticateAdminPanel(string $username, string $password): bool
     return hash_equals((string) ADMIN_PANEL_PASSWORD, $password);
 }
 
-function setAdminPanelAuthenticated(): void
+function setAdminAuthenticated(int $adminId, string $username): void
 {
     session_regenerate_id(true);
-    $_SESSION['admin_panel_authenticated'] = true;
-    $_SESSION['admin_panel_username'] = (string) ADMIN_PANEL_USERNAME;
+    $_SESSION['admin_id'] = $adminId;
+    $_SESSION['admin_username'] = normalizeText($username);
 }
 
-
 function getAdminEmails(): array
-{
-    $raw = getenv('ADMIN_EMAILS');
+{    $raw = getenv('ADMIN_EMAILS');
     if ($raw === false || trim($raw) === '') {
         return ['admin@terrainvest.local', 'terrainverst@gmail.com'];
     }
@@ -209,19 +246,15 @@ function getAdminEmails(): array
 
 function isAdminUser(): bool
 {
-    if (!isUserLoggedIn()) {
-        return false;
-    }
-
-    return in_array(strtolower(getCurrentUserEmail()), getAdminEmails(), true);
+    return false;
 }
 
 function canAccessAdminPanel(): bool
 {
-    return isAdminPanelAuthenticated() || isAdminUser();
+    return isAdminPanelAuthenticated();
 }
 
-function requireAdmin(string $redirect = 'search.php'): void
+function requireAdmin(string $redirect = 'login.php'): void
 {
     if (!canAccessAdminPanel()) {
         setFlash('error', 'Please log in as admin to continue.');
@@ -256,28 +289,16 @@ function setAuthenticatedUser(array $user): void
 
 function getCurrentUserId(): ?int
 {
-    if (!isUserLoggedIn() && isAdminPanelAuthenticated()) {
-        return (int) ADMIN_PANEL_USER_ID;
-    }
-
     return isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
 }
 
 function getCurrentUserName(): string
 {
-    if (!isUserLoggedIn() && isAdminPanelAuthenticated()) {
-        return 'Admin';
-    }
-
     return $_SESSION['user_name'] ?? 'Guest';
 }
 
 function getCurrentUserEmail(): string
 {
-    if (!isUserLoggedIn() && isAdminPanelAuthenticated()) {
-        return (string) ($_SESSION['admin_panel_username'] ?? ADMIN_PANEL_USERNAME);
-    }
-
     return $_SESSION['user_email'] ?? '';
 }
 
@@ -784,6 +805,210 @@ function getListingsForUser(int $userId): array
     return $listings;
 }
 
+function ensureSavedPropertiesTable(mysqli $conn): void
+{
+    static $isEnsured = false;
+    if ($isEnsured) {
+        return;
+    }
+
+    $conn->query(
+        'CREATE TABLE IF NOT EXISTS saved_properties (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            listing_id INT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_saved_user_listing (user_id, listing_id),
+            INDEX idx_saved_user_id (user_id),
+            INDEX idx_saved_listing_id (listing_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+
+    $isEnsured = true;
+}
+
+function ensureRecentlyViewedPropertiesTable(mysqli $conn): void
+{
+    static $isEnsured = false;
+    if ($isEnsured) {
+        return;
+    }
+
+    $conn->query(
+        'CREATE TABLE IF NOT EXISTS recently_viewed (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            listing_id INT NOT NULL,
+            viewed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_recently_viewed_user_listing (user_id, listing_id),
+            INDEX idx_recently_viewed_user_id (user_id),
+            INDEX idx_recently_viewed_listing_id (listing_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+
+    $isEnsured = true;
+}
+
+function isPropertySaved(int $listingId, ?int $userId = null): bool
+{
+    $userId = $userId ?? getCurrentUserId();
+    if ($listingId <= 0 || $userId <= 0) {
+        return false;
+    }
+
+    $conn = getDBConnection();
+    ensureSavedPropertiesTable($conn);
+    $stmt = $conn->prepare(
+        'SELECT 1
+         FROM saved_properties
+         WHERE user_id = ?
+           AND listing_id = ?
+         LIMIT 1'
+    );
+    $stmt->bind_param('ii', $userId, $listingId);
+    $stmt->execute();
+    $row = fetchStatementRow($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $row !== null;
+}
+
+function getSavedListingIdsForUser(int $userId): array
+{
+    if ($userId <= 0) {
+        return [];
+    }
+
+    $conn = getDBConnection();
+    ensureSavedPropertiesTable($conn);
+    $stmt = $conn->prepare(
+        'SELECT listing_id
+         FROM saved_properties
+         WHERE user_id = ?
+         ORDER BY created_at DESC'
+    );
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $rows = fetchStatementRows($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return array_map(static fn (array $row): int => (int) ($row['listing_id'] ?? 0), $rows);
+}
+
+function getSavedProperties(int $userId): array
+{
+    if ($userId <= 0) {
+        return [];
+    }
+
+    $conn = getDBConnection();
+    ensureSavedPropertiesTable($conn);
+    $stmt = $conn->prepare(
+        'SELECT l.*
+         FROM listings l
+         INNER JOIN saved_properties s ON s.listing_id = l.id
+         WHERE s.user_id = ?
+         ORDER BY s.created_at DESC'
+    );
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $properties = [];
+
+    foreach (fetchStatementRows($stmt) as $listing) {
+        $properties[] = hydrateListingRow($listing);
+    }
+
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $properties;
+}
+
+function toggleSavedProperty(int $listingId, bool $save, ?int $userId = null): bool
+{
+    $userId = $userId ?? getCurrentUserId();
+    if ($listingId <= 0 || $userId <= 0) {
+        return false;
+    }
+
+    $conn = getDBConnection();
+    ensureSavedPropertiesTable($conn);
+
+    if ($save) {
+        $stmt = $conn->prepare(
+            'INSERT INTO saved_properties (user_id, listing_id)
+             VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE created_at = CURRENT_TIMESTAMP'
+        );
+        $stmt->bind_param('ii', $userId, $listingId);
+    } else {
+        $stmt = $conn->prepare(
+            'DELETE FROM saved_properties
+             WHERE user_id = ?
+               AND listing_id = ?'
+        );
+        $stmt->bind_param('ii', $userId, $listingId);
+    }
+
+    $success = $stmt->execute();
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $success;
+}
+
+function recordRecentlyViewedProperty(int $listingId, int $userId): bool
+{
+    if ($listingId <= 0 || $userId <= 0) {
+        return false;
+    }
+
+    $conn = getDBConnection();
+    ensureRecentlyViewedPropertiesTable($conn);
+    $stmt = $conn->prepare(
+        'INSERT INTO recently_viewed (user_id, listing_id, viewed_at)
+         VALUES (?, ?, CURRENT_TIMESTAMP)
+         ON DUPLICATE KEY UPDATE viewed_at = CURRENT_TIMESTAMP'
+    );
+    $stmt->bind_param('ii', $userId, $listingId);
+    $success = $stmt->execute();
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $success;
+}
+
+function getRecentlyViewedProperties(int $userId): array
+{
+    if ($userId <= 0) {
+        return [];
+    }
+
+    $conn = getDBConnection();
+    ensureRecentlyViewedPropertiesTable($conn);
+    $stmt = $conn->prepare(
+        'SELECT l.*, v.viewed_at
+         FROM listings l
+         INNER JOIN recently_viewed v ON v.listing_id = l.id
+         WHERE v.user_id = ?
+         ORDER BY v.viewed_at DESC'
+    );
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $properties = [];
+
+    foreach (fetchStatementRows($stmt) as $listing) {
+        $properties[] = hydrateListingRow($listing) + ['viewed_at' => (string) ($listing['viewed_at'] ?? '')];
+    }
+
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $properties;
+}
+
 function ensureListingDocumentsTable(mysqli $conn): void
 {
     static $isEnsured = false;
@@ -970,5 +1195,242 @@ function getListingById(int $listingId): ?array
     }
 
     return $listing;
+}
+
+function ensureConversationTables(mysqli $conn): void
+{
+    static $isEnsured = false;
+    if ($isEnsured) {
+        return;
+    }
+
+    $conn->query(
+        'CREATE TABLE IF NOT EXISTS conversations (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            listing_id INT NOT NULL,
+            user_id INT NOT NULL,
+            admin_id INT NOT NULL,
+            status VARCHAR(32) NOT NULL DEFAULT "open",
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_conversations_listing_id (listing_id),
+            INDEX idx_conversations_user_id (user_id),
+            INDEX idx_conversations_admin_id (admin_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+
+    $conn->query(
+        'CREATE TABLE IF NOT EXISTS conversation_messages (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            conversation_id INT NOT NULL,
+            sender_type ENUM("user", "admin") NOT NULL,
+            sender_id INT NOT NULL,
+            message TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            is_read TINYINT(1) NOT NULL DEFAULT 0,
+            INDEX idx_conversation_messages_conversation_id (conversation_id),
+            INDEX idx_conversation_messages_created_at (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+
+    $isEnsured = true;
+}
+
+function getConversationById(int $conversationId): ?array
+{
+    if ($conversationId <= 0) {
+        return null;
+    }
+
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $stmt = $conn->prepare(
+        'SELECT *
+         FROM conversations
+         WHERE id = ?
+         LIMIT 1'
+    );
+    $stmt->bind_param('i', $conversationId);
+    $stmt->execute();
+    $conversation = fetchStatementRow($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $conversation;
+}
+
+function getConversationByListingForUser(int $listingId, int $userId): ?array
+{
+    if ($listingId <= 0 || $userId <= 0) {
+        return null;
+    }
+
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $stmt = $conn->prepare(
+        'SELECT *
+         FROM conversations
+         WHERE listing_id = ?
+           AND user_id = ?
+         ORDER BY updated_at DESC
+         LIMIT 1'
+    );
+    $stmt->bind_param('ii', $listingId, $userId);
+    $stmt->execute();
+    $conversation = fetchStatementRow($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $conversation;
+}
+
+function getOrCreateConversationForUser(int $listingId, int $userId): array
+{
+    $conversation = getConversationByListingForUser($listingId, $userId);
+    if ($conversation) {
+        return $conversation;
+    }
+
+    $adminId = ADMIN_PANEL_USER_ID;
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $stmt = $conn->prepare(
+        'INSERT INTO conversations (listing_id, user_id, admin_id, status)
+         VALUES (?, ?, ?, "open")'
+    );
+    $stmt->bind_param('iii', $listingId, $userId, $adminId);
+    $stmt->execute();
+    $conversationId = (int) $stmt->insert_id;
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return getConversationById($conversationId) ?? [];
+}
+
+function saveConversationMessage(int $conversationId, string $senderType, int $senderId, string $message): bool
+{
+    if ($conversationId <= 0 || $senderId <= 0 || trim($message) === '') {
+        return false;
+    }
+
+    $senderType = $senderType === 'admin' ? 'admin' : 'user';
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+
+    $stmt = $conn->prepare(
+        'INSERT INTO conversation_messages (conversation_id, sender_type, sender_id, message)
+         VALUES (?, ?, ?, ?)'
+    );
+    $stmt->bind_param('issus', $conversationId, $senderType, $senderId, $message);
+    $success = $stmt->execute();
+    $stmt->close();
+
+    if ($success) {
+        $update = $conn->prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+        $update->bind_param('i', $conversationId);
+        $update->execute();
+        $update->close();
+    }
+
+    closeDBConnection($conn);
+
+    return $success;
+}
+
+function getConversationMessages(int $conversationId): array
+{
+    if ($conversationId <= 0) {
+        return [];
+    }
+
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $stmt = $conn->prepare(
+        'SELECT id, sender_type, sender_id, message, created_at, is_read
+         FROM conversation_messages
+         WHERE conversation_id = ?
+         ORDER BY created_at ASC'
+    );
+    $stmt->bind_param('i', $conversationId);
+    $stmt->execute();
+    $messages = fetchStatementRows($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $messages;
+}
+
+function getUserConversations(int $userId): array
+{
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $stmt = $conn->prepare(
+        'SELECT c.*, l.title AS property_title, l.images AS property_images,
+                (SELECT message FROM conversation_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS last_message,
+                (SELECT created_at FROM conversation_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS last_message_at
+         FROM conversations c
+         INNER JOIN listings l ON l.id = c.listing_id
+         WHERE c.user_id = ?
+         ORDER BY c.updated_at DESC'
+    );
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $conversations = fetchStatementRows($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return array_map(static function (array $conversation) {
+        $images = json_decode((string) ($conversation['property_images'] ?? '[]'), true);
+        $conversation['property_image'] = is_array($images) ? (string) ($images[0] ?? '') : '';
+        $conversation['last_message'] = trim((string) ($conversation['last_message'] ?? 'No messages yet'));
+        $conversation['last_message_at'] = (string) ($conversation['last_message_at'] ?? $conversation['updated_at']);
+        return $conversation;
+    }, $conversations);
+}
+
+function getAdminConversations(int $adminId = ADMIN_PANEL_USER_ID): array
+{
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $stmt = $conn->prepare(
+        'SELECT c.*, l.title AS property_title, l.images AS property_images, u.name AS user_name,
+                (SELECT message FROM conversation_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS last_message,
+                (SELECT created_at FROM conversation_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS last_message_at
+         FROM conversations c
+         INNER JOIN listings l ON l.id = c.listing_id
+         INNER JOIN users u ON u.id = c.user_id
+         WHERE c.admin_id = ?
+         ORDER BY c.updated_at DESC'
+    );
+    $stmt->bind_param('i', $adminId);
+    $stmt->execute();
+    $conversations = fetchStatementRows($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return array_map(static function (array $conversation) {
+        $images = json_decode((string) ($conversation['property_images'] ?? '[]'), true);
+        $conversation['property_image'] = is_array($images) ? (string) ($images[0] ?? '') : '';
+        $conversation['last_message'] = trim((string) ($conversation['last_message'] ?? 'No messages yet'));
+        $conversation['last_message_at'] = (string) ($conversation['last_message_at'] ?? $conversation['updated_at']);
+        return $conversation;
+    }, $conversations);
+}
+
+function updateConversationStatus(int $conversationId, string $status): bool
+{
+    if ($conversationId <= 0 || trim($status) === '') {
+        return false;
+    }
+
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $stmt = $conn->prepare('UPDATE conversations SET status = ? WHERE id = ?');
+    $stmt->bind_param('si', $status, $conversationId);
+    $success = $stmt->execute();
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $success;
 }
 ?>

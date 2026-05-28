@@ -2,17 +2,17 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/bootstrap.php';
-requireAdmin('admin-listings.php');
+requireLogin('index.php');
 $subscriptionCheckEnabled = false;
 $subscription = [
     'plan_type' => 'featured',
-    'plan_name' => 'Admin',
+    'plan_name' => 'Your Plan',
     'listing_limit' => 0,
     'image_limit' => 0,
     'video_allowed' => true,
     'youtube_allowed' => true,
 ];
-$pageTitle = 'Admin · Upload Listing';
+$pageTitle = 'Upload Listing';
 $activeListingCount = $subscriptionCheckEnabled ? countActiveListingsForUser((int) getCurrentUserId()) : 0;
 
 $formData = [

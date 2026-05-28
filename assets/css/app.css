@@ -1515,3 +1515,215 @@
     }
 
 }
+
+/* Inquiry Form Styles */
+.inquiry-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.inquiry-form .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.inquiry-form label {
+    font-weight: 600;
+    color: var(--text-main);
+    font-size: 14px;
+}
+
+.inquiry-form input[type="text"],
+.inquiry-form textarea {
+    padding: 12px;
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--text-main);
+    background: var(--card-bg);
+    transition: border-color 0.2s;
+}
+
+.inquiry-form input[type="text"]:focus,
+.inquiry-form textarea:focus {
+    outline: none;
+    border-color: var(--premium-accent);
+    box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.1);
+}
+
+.inquiry-form textarea {
+    resize: vertical;
+    min-height: 120px;
+}
+
+/* Chatbox Styles */
+.user-chat-panel,
+.admin-chat-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    height: 450px;
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--card-bg);
+}
+
+.chatbox-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: rgba(243, 244, 246, 0.5);
+}
+
+.chatbox-welcome {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--text-muted);
+    font-size: 14px;
+    text-align: center;
+}
+
+.chat-message {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+    animation: slideIn 0.3s ease-out;
+}
+
+@keyframes slideIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.chat-message.user-message {
+    justify-content: flex-end;
+}
+
+.chat-message.admin-message {
+    justify-content: flex-start;
+}
+
+.chat-bubble {
+    max-width: 70%;
+    padding: 10px 14px;
+    border-radius: 12px;
+    word-wrap: break-word;
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.user-message .chat-bubble {
+    background: var(--premium-accent);
+    color: white;
+    border-bottom-right-radius: 4px;
+}
+
+.admin-message .chat-bubble {
+    background: #e5e7eb;
+    color: var(--text-main);
+    border-bottom-left-radius: 4px;
+}
+
+.chat-timestamp {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 4px;
+    display: block;
+}
+
+.chatbox-form {
+    padding: 14px;
+    border-top: 1px solid var(--border-soft);
+    background: var(--card-bg);
+}
+
+.chatbox-input-group {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+}
+
+.chatbox-input {
+    flex: 1;
+    padding: 10px 12px;
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--text-main);
+    background: var(--card-bg);
+    resize: none;
+    transition: border-color 0.2s;
+    max-height: 100px;
+}
+
+.chatbox-input:focus {
+    outline: none;
+    border-color: var(--premium-accent);
+    box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.1);
+}
+
+.chatbox-send-btn {
+    padding: 10px 20px;
+    background: var(--premium-accent);
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background 0.2s;
+    white-space: nowrap;
+}
+
+.chatbox-send-btn:hover {
+    background: #0d5d56;
+}
+
+.chatbox-send-btn:active {
+    transform: scale(0.98);
+}
+
+.chatbox-send-btn:disabled {
+    background: var(--text-muted);
+    cursor: not-allowed;
+}
+
+/* Admin chat panel specific styles */
+.admin-chat-panel .chat-message.admin-message {
+    justify-content: flex-end;
+}
+
+.admin-chat-panel .chat-message.admin-message .chat-bubble {
+    background: var(--premium-accent);
+    color: white;
+    border-bottom-right-radius: 4px;
+    border-bottom-left-radius: 12px;
+}
+
+.admin-chat-panel .chat-message.user-message {
+    justify-content: flex-start;
+}
+
+.admin-chat-panel .chat-message.user-message .chat-bubble {
+    background: #e5e7eb;
+    color: var(--text-main);
+    border-bottom-left-radius: 4px;
+    border-bottom-right-radius: 12px;
+}
+

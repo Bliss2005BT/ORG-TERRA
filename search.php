@@ -96,6 +96,8 @@ foreach (fetchStatementRows($stmt) as $row) {
 
 $stmt->close();
 closeDBConnection($conn);
+
+$savedListingIds = getSavedListingIdsForUser(getCurrentUserId());
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -127,6 +129,9 @@ closeDBConnection($conn);
           <i class="fa-solid fa-chevron-down user-menu-chevron" aria-hidden="true"></i>
         </button>
         <div class="user-dropdown" data-user-dropdown>
+          <a href="saved-properties.php" class="user-dropdown-link">Saved Properties</a>
+          <a href="recently-viewed.php" class="user-dropdown-link">Recently Viewed</a>
+          <a href="messages/inbox.php" class="user-dropdown-link">My Inquiries</a>
           <a href="php/logout.php" class="user-dropdown-link user-dropdown-link-danger">Logout</a>
         </div>
       </div>
@@ -217,6 +222,15 @@ closeDBConnection($conn);
               <?php if (trim((string) $listing['description']) !== ''): ?>
                 <p class="listing-text"><?php echo esc(textExcerpt(trim((string) $listing['description']), 58)); ?></p>
               <?php endif; ?>
+              <button
+                type="button"
+                class="btn-outline btn-save-property"
+                data-save-property
+                data-listing-id="<?php echo (int) $listing['id']; ?>"
+                data-action="<?php echo in_array((int) $listing['id'], $savedListingIds, true) ? 'unsave' : 'save'; ?>"
+              >
+                <?php echo in_array((int) $listing['id'], $savedListingIds, true) ? 'Remove from Wishlist' : 'Save to Wishlist'; ?>
+              </button>
               <a class="listing-view-btn" href="pages/view-listing.php?id=<?php echo (int) $listing['id']; ?>">View Details</a>
             </div>
           </article>
@@ -257,6 +271,7 @@ closeDBConnection($conn);
       showPageToast(window.searchPageFlash.message, window.searchPageFlash.type || 'success');
     }
   </script>
+  <script src="js/user-property-pages.js"></script>
   <script>
     document.querySelectorAll('[data-user-menu]').forEach((menu) => {
       const toggle = menu.querySelector('[data-user-menu-toggle]');
@@ -294,7 +309,7 @@ closeDBConnection($conn);
       }
 
       card.addEventListener('click', (event) => {
-        if (event.target.closest('a')) {
+        if (event.target.closest('a') || event.target.closest('[data-save-property]')) {
           return;
         }
 

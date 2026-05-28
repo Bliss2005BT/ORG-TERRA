@@ -86,6 +86,12 @@ $contactEmail = trim((string) ($listing['seller_email'] ?? ''));
 $contactSubject = rawurlencode('Inquiry about ' . (string) ($listing['title'] ?? 'property'));
 $contactUrl = $contactEmail !== '' ? 'mailto:' . $contactEmail . '?subject=' . $contactSubject : '';
 
+$isSavedProperty = false;
+if ($listing && getCurrentUserId()) {
+    recordRecentlyViewedProperty($listingId, getCurrentUserId());
+    $isSavedProperty = isPropertySaved($listingId, getCurrentUserId());
+}
+
 require_once __DIR__ . '/../includes/header.php';
 ?>
 <main class="page-shell">
@@ -111,6 +117,15 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="property-price-box">
                     <div class="property-price">Rs. <?php echo esc(number_format((float) $listing['price'], 2)); ?></div>
                     <p class="page-subtext"><?php echo esc(number_format((float) $listing['area'], 2)); ?> sq ft</p>
+                    <button
+                        type="button"
+                        class="btn-outline btn-save-property"
+                        data-save-property
+                        data-listing-id="<?php echo (int) $listingId; ?>"
+                        data-action="<?php echo $isSavedProperty ? 'unsave' : 'save'; ?>"
+                    >
+                        <?php echo $isSavedProperty ? 'Remove from Wishlist' : 'Save to Wishlist'; ?>
+                    </button>
                 </div>
             </div>
 
@@ -269,12 +284,26 @@ require_once __DIR__ . '/../includes/header.php';
 
             <section class="detail-card property-section">
                 <div class="section-heading">
-                    <h2>Seller Info</h2>
+                    <h2>Chat with Admin</h2>
                 </div>
-                <div class="seller-info-list">
-                    <div><span>Name</span><strong><?php echo esc((string) $listing['seller_name']); ?></strong></div>
-                    <div><span>Email</span><strong><?php echo esc((string) $listing['seller_email']); ?></strong></div>
-                    <div><span>Subscription</span><strong><?php echo esc((string) $listing['subscription_name']); ?></strong></div>
+                <div class="user-chat-panel" data-conversation-id="0">
+                    <div class="chatbox-messages" id="chatbox-messages">
+                        <div class="chatbox-welcome">
+                            <p>Start a conversation about this property</p>
+                        </div>
+                    </div>
+                    <form class="chatbox-form" id="chatbox-form" data-listing-id="<?php echo (int) $listingId; ?>" data-endpoint="../messages/send_message.php" data-fetch-endpoint="../messages/fetch_messages.php">
+                        <div class="chatbox-input-group">
+                            <textarea 
+                                id="chatbox-input" 
+                                name="message" 
+                                class="chatbox-input" 
+                                placeholder="Type your message..." 
+                                rows="3"
+                            ></textarea>
+                            <button type="submit" class="chatbox-send-btn">Send</button>
+                        </div>
+                    </form>
                 </div>
             </section>
 

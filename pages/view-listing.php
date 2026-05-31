@@ -190,6 +190,24 @@ require_once __DIR__ . '/../includes/header.php';
                         </div>
                     </section>
 
+                    <section class="property-section">
+                        <div class="section-heading">
+                            <h2>Property Details</h2>
+                        </div>
+                        <p class="property-rich-text"><?php echo nl2br(esc((string) $listing['description'])); ?></p>
+                    </section>
+
+                    <section class="property-section">
+                        <div class="section-heading">
+                            <h2><i class="fa-solid fa-bolt" aria-hidden="true"></i> Amenities</h2>
+                        </div>
+                        <?php if ($amenitiesText !== ''): ?>
+                            <p class="property-rich-text"><?php echo nl2br(esc($amenitiesText)); ?></p>
+                        <?php else: ?>
+                            <p class="empty-copy">No amenities specified.</p>
+                        <?php endif; ?>
+                    </section>
+
                     <section class="property-section property-contact-actions">
                         <div class="contact-button-row">
                             <a class="btn-dark contact-seller-btn" href="<?php echo esc($contactSellerUrl); ?>">Contact Seller</a>
@@ -228,24 +246,6 @@ require_once __DIR__ . '/../includes/header.php';
                     <?php endif; ?>
                 </section>
             <?php endif; ?>
-
-            <section class="detail-card property-section">
-                <div class="section-heading">
-                    <h2>Property Details</h2>
-                </div>
-                <p class="property-rich-text"><?php echo nl2br(esc((string) $listing['description'])); ?></p>
-            </section>
-
-            <section class="detail-card property-section">
-                <div class="section-heading">
-                    <h2><i class="fa-solid fa-bolt" aria-hidden="true"></i> Amenities</h2>
-                </div>
-                <?php if ($amenitiesText !== ''): ?>
-                    <p class="property-rich-text"><?php echo nl2br(esc($amenitiesText)); ?></p>
-                <?php else: ?>
-                    <p class="empty-copy">No amenities specified.</p>
-                <?php endif; ?>
-            </section>
 
             <section class="detail-card property-section">
                 <div class="section-heading">

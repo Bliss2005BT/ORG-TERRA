@@ -203,7 +203,7 @@ $savedListingIds = getSavedListingIdsForUser(getCurrentUserId());
         <?php foreach ($listings as $listing): ?>
           <?php $contactSellerUrl = buildContactSellerUrl('contact.php', $listing); ?>
           <article
-            class="listing-card"
+            class="listing-card plan-<?php echo esc($listing['subscription_type']); ?>"
             data-href="pages/view-listing.php?id=<?php echo (int) $listing['id']; ?>"
             tabindex="0"
             role="link"

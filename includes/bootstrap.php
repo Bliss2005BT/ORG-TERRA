@@ -453,6 +453,24 @@ function esc(?string $value): string
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 }
 
+function buildContactSellerUrl(string $basePath, array $listing): string
+{
+    $params = [
+        'property_id' => (string) (int) ($listing['id'] ?? 0),
+        'title' => normalizeText((string) ($listing['title'] ?? '')),
+        'location' => normalizeText((string) ($listing['location'] ?? '')),
+    ];
+
+    $sellerName = normalizeText((string) ($listing['seller_name'] ?? ''));
+    if ($sellerName !== '') {
+        $params['seller_name'] = $sellerName;
+    }
+
+    $params = array_filter($params, static fn (string $value): bool => $value !== '' && $value !== '0');
+
+    return $basePath . ($params !== [] ? '?' . http_build_query($params) : '');
+}
+
 function setFlash(string $type, string $message): void
 {
     $_SESSION['flash'] = [
@@ -906,8 +924,9 @@ function getSavedProperties(int $userId): array
     $conn = getDBConnection();
     ensureSavedPropertiesTable($conn);
     $stmt = $conn->prepare(
-        'SELECT l.*
+        'SELECT l.*, u.name AS seller_name
          FROM listings l
+         INNER JOIN users u ON u.id = l.user_id
          INNER JOIN saved_properties s ON s.listing_id = l.id
          WHERE s.user_id = ?
          ORDER BY s.created_at DESC'
@@ -989,8 +1008,9 @@ function getRecentlyViewedProperties(int $userId): array
     $conn = getDBConnection();
     ensureRecentlyViewedPropertiesTable($conn);
     $stmt = $conn->prepare(
-        'SELECT l.*, v.viewed_at
+        'SELECT l.*, u.name AS seller_name, v.viewed_at
          FROM listings l
+         INNER JOIN users u ON u.id = l.user_id
          INNER JOIN recently_viewed v ON v.listing_id = l.id
          WHERE v.user_id = ?
          ORDER BY v.viewed_at DESC'
@@ -1199,238 +1219,46 @@ function getListingById(int $listingId): ?array
 
 function ensureConversationTables(mysqli $conn): void
 {
-    static $isEnsured = false;
-    if ($isEnsured) {
-        return;
-    }
-
-    $conn->query(
-        'CREATE TABLE IF NOT EXISTS conversations (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            listing_id INT NOT NULL,
-            user_id INT NOT NULL,
-            admin_id INT NOT NULL,
-            status VARCHAR(32) NOT NULL DEFAULT "open",
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            INDEX idx_conversations_listing_id (listing_id),
-            INDEX idx_conversations_user_id (user_id),
-            INDEX idx_conversations_admin_id (admin_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
-    );
-
-    $conn->query(
-        'CREATE TABLE IF NOT EXISTS conversation_messages (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            conversation_id INT NOT NULL,
-            sender_type ENUM("user", "admin") NOT NULL,
-            sender_id INT NOT NULL,
-            message TEXT NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            is_read TINYINT(1) NOT NULL DEFAULT 0,
-            INDEX idx_conversation_messages_conversation_id (conversation_id),
-            INDEX idx_conversation_messages_created_at (created_at)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
-    );
-
-    $isEnsured = true;
+    // Conversations/chats are intentionally disabled. Inquiries are stored only in contact_inquiry.
 }
 
 function getConversationById(int $conversationId): ?array
 {
-    if ($conversationId <= 0) {
-        return null;
-    }
-
-    $conn = getDBConnection();
-    ensureConversationTables($conn);
-    $stmt = $conn->prepare(
-        'SELECT *
-         FROM conversations
-         WHERE id = ?
-         LIMIT 1'
-    );
-    $stmt->bind_param('i', $conversationId);
-    $stmt->execute();
-    $conversation = fetchStatementRow($stmt);
-    $stmt->close();
-    closeDBConnection($conn);
-
-    return $conversation;
+    return null;
 }
 
 function getConversationByListingForUser(int $listingId, int $userId): ?array
 {
-    if ($listingId <= 0 || $userId <= 0) {
-        return null;
-    }
-
-    $conn = getDBConnection();
-    ensureConversationTables($conn);
-    $stmt = $conn->prepare(
-        'SELECT *
-         FROM conversations
-         WHERE listing_id = ?
-           AND user_id = ?
-         ORDER BY updated_at DESC
-         LIMIT 1'
-    );
-    $stmt->bind_param('ii', $listingId, $userId);
-    $stmt->execute();
-    $conversation = fetchStatementRow($stmt);
-    $stmt->close();
-    closeDBConnection($conn);
-
-    return $conversation;
+    return null;
 }
 
 function getOrCreateConversationForUser(int $listingId, int $userId): array
 {
-    $conversation = getConversationByListingForUser($listingId, $userId);
-    if ($conversation) {
-        return $conversation;
-    }
-
-    $adminId = ADMIN_PANEL_USER_ID;
-    $conn = getDBConnection();
-    ensureConversationTables($conn);
-    $stmt = $conn->prepare(
-        'INSERT INTO conversations (listing_id, user_id, admin_id, status)
-         VALUES (?, ?, ?, "open")'
-    );
-    $stmt->bind_param('iii', $listingId, $userId, $adminId);
-    $stmt->execute();
-    $conversationId = (int) $stmt->insert_id;
-    $stmt->close();
-    closeDBConnection($conn);
-
-    return getConversationById($conversationId) ?? [];
+    return [];
 }
 
 function saveConversationMessage(int $conversationId, string $senderType, int $senderId, string $message): bool
 {
-    if ($conversationId <= 0 || $senderId <= 0 || trim($message) === '') {
-        return false;
-    }
-
-    $senderType = $senderType === 'admin' ? 'admin' : 'user';
-    $conn = getDBConnection();
-    ensureConversationTables($conn);
-
-    $stmt = $conn->prepare(
-        'INSERT INTO conversation_messages (conversation_id, sender_type, sender_id, message)
-         VALUES (?, ?, ?, ?)'
-    );
-    $stmt->bind_param('issus', $conversationId, $senderType, $senderId, $message);
-    $success = $stmt->execute();
-    $stmt->close();
-
-    if ($success) {
-        $update = $conn->prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?');
-        $update->bind_param('i', $conversationId);
-        $update->execute();
-        $update->close();
-    }
-
-    closeDBConnection($conn);
-
-    return $success;
+    return false;
 }
 
 function getConversationMessages(int $conversationId): array
 {
-    if ($conversationId <= 0) {
-        return [];
-    }
-
-    $conn = getDBConnection();
-    ensureConversationTables($conn);
-    $stmt = $conn->prepare(
-        'SELECT id, sender_type, sender_id, message, created_at, is_read
-         FROM conversation_messages
-         WHERE conversation_id = ?
-         ORDER BY created_at ASC'
-    );
-    $stmt->bind_param('i', $conversationId);
-    $stmt->execute();
-    $messages = fetchStatementRows($stmt);
-    $stmt->close();
-    closeDBConnection($conn);
-
-    return $messages;
+    return [];
 }
 
 function getUserConversations(int $userId): array
 {
-    $conn = getDBConnection();
-    ensureConversationTables($conn);
-    $stmt = $conn->prepare(
-        'SELECT c.*, l.title AS property_title, l.images AS property_images,
-                (SELECT message FROM conversation_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS last_message,
-                (SELECT created_at FROM conversation_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS last_message_at
-         FROM conversations c
-         INNER JOIN listings l ON l.id = c.listing_id
-         WHERE c.user_id = ?
-         ORDER BY c.updated_at DESC'
-    );
-    $stmt->bind_param('i', $userId);
-    $stmt->execute();
-    $conversations = fetchStatementRows($stmt);
-    $stmt->close();
-    closeDBConnection($conn);
-
-    return array_map(static function (array $conversation) {
-        $images = json_decode((string) ($conversation['property_images'] ?? '[]'), true);
-        $conversation['property_image'] = is_array($images) ? (string) ($images[0] ?? '') : '';
-        $conversation['last_message'] = trim((string) ($conversation['last_message'] ?? 'No messages yet'));
-        $conversation['last_message_at'] = (string) ($conversation['last_message_at'] ?? $conversation['updated_at']);
-        return $conversation;
-    }, $conversations);
+    return [];
 }
 
 function getAdminConversations(int $adminId = ADMIN_PANEL_USER_ID): array
 {
-    $conn = getDBConnection();
-    ensureConversationTables($conn);
-    $stmt = $conn->prepare(
-        'SELECT c.*, l.title AS property_title, l.images AS property_images, u.name AS user_name,
-                (SELECT message FROM conversation_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS last_message,
-                (SELECT created_at FROM conversation_messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS last_message_at
-         FROM conversations c
-         INNER JOIN listings l ON l.id = c.listing_id
-         INNER JOIN users u ON u.id = c.user_id
-         WHERE c.admin_id = ?
-         ORDER BY c.updated_at DESC'
-    );
-    $stmt->bind_param('i', $adminId);
-    $stmt->execute();
-    $conversations = fetchStatementRows($stmt);
-    $stmt->close();
-    closeDBConnection($conn);
-
-    return array_map(static function (array $conversation) {
-        $images = json_decode((string) ($conversation['property_images'] ?? '[]'), true);
-        $conversation['property_image'] = is_array($images) ? (string) ($images[0] ?? '') : '';
-        $conversation['last_message'] = trim((string) ($conversation['last_message'] ?? 'No messages yet'));
-        $conversation['last_message_at'] = (string) ($conversation['last_message_at'] ?? $conversation['updated_at']);
-        return $conversation;
-    }, $conversations);
+    return [];
 }
 
 function updateConversationStatus(int $conversationId, string $status): bool
 {
-    if ($conversationId <= 0 || trim($status) === '') {
-        return false;
-    }
-
-    $conn = getDBConnection();
-    ensureConversationTables($conn);
-    $stmt = $conn->prepare('UPDATE conversations SET status = ? WHERE id = ?');
-    $stmt->bind_param('si', $status, $conversationId);
-    $success = $stmt->execute();
-    $stmt->close();
-    closeDBConnection($conn);
-
-    return $success;
+    return false;
 }
 ?>

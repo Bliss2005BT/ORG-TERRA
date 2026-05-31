@@ -21,6 +21,7 @@ $savedProperties = getSavedProperties(getCurrentUserId());
                 <p class="empty-copy">You haven't saved any properties yet.</p>
             <?php else: ?>
                 <?php foreach ($savedProperties as $listing): ?>
+                    <?php $contactSellerUrl = buildContactSellerUrl('contact.php', $listing); ?>
                     <article class="listing-card saved-listing-card">
                         <?php if ($listing['image'] !== ''): ?>
                             <img src="<?php echo esc($listing['image']); ?>" alt="<?php echo esc($listing['title']); ?>">
@@ -40,6 +41,7 @@ $savedProperties = getSavedProperties(getCurrentUserId());
                             <?php endif; ?>
                             <div class="listing-actions">
                                 <a class="listing-view-btn" href="pages/view-listing.php?id=<?php echo (int) $listing['id']; ?>">View Details</a>
+                                <a class="listing-view-btn contact-seller-btn" href="<?php echo esc($contactSellerUrl); ?>">Contact Seller</a>
                                 <button
                                     type="button"
                                     class="btn-outline btn-save-property"

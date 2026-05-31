@@ -176,6 +176,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <p class="listing-text">${escapeHtml((listing.description || '').slice(0, 130))}${listing.description && listing.description.length > 130 ? '...' : ''}</p>
                 <p class="listing-expiry">Valid until ${formatDate(listing.listing_expiry_date)}</p>
                 <a class="listing-view-btn" href="pages/view-listing.php?id=${listing.id}">View Listing</a>
+                <a class="listing-view-btn contact-seller-btn" href="${buildContactSellerUrl(listing)}">Contact Seller</a>
               </div>
             </article>
           `;
@@ -257,6 +258,29 @@ document.addEventListener('DOMContentLoaded', () => {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  function buildContactSellerUrl(listing) {
+    const params = new URLSearchParams();
+
+    if (listing.id) {
+      params.set('property_id', String(listing.id));
+    }
+
+    if (listing.title) {
+      params.set('title', String(listing.title));
+    }
+
+    if (listing.location) {
+      params.set('location', String(listing.location));
+    }
+
+    if (listing.seller_name) {
+      params.set('seller_name', String(listing.seller_name));
+    }
+
+    const query = params.toString();
+    return query ? `contact.php?${query}` : 'contact.php';
   }
 
   function formatDate(value) {

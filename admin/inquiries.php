@@ -5,85 +5,88 @@ require_once __DIR__ . '/../includes/bootstrap.php';
 requireAdmin();
 
 $pageTitle = 'Inquiries';
-$statusFilter = trim((string) requestString($_GET, 'status'));
-$listingFilter = (int) requestString($_GET, 'listing_id');
+$inquiries = [];
+$columns = [];
 
-$conn = getDBConnection();
-$query = 'SELECT c.id, c.status, c.updated_at, l.title AS property_title, l.images AS property_images, u.name AS user_name
-          FROM conversations c
-          INNER JOIN listings l ON l.id = c.listing_id
-          INNER JOIN users u ON u.id = c.user_id
-          WHERE 1=1';
-$params = [];
-$types = '';
+try {
+    $conn = getDBConnection();
+    $columnResult = $conn->query('SHOW COLUMNS FROM contact_inquiry');
+    if ($columnResult instanceof mysqli_result) {
+        while ($row = $columnResult->fetch_assoc()) {
+            $field = (string) ($row['Field'] ?? '');
+            if ($field !== '') {
+                $columns[strtolower($field)] = $field;
+            }
+        }
+        $columnResult->free();
+    }
 
-if ($statusFilter !== '') {
-    $query .= ' AND c.status = ?';
-    $types .= 's';
-    $params[] = $statusFilter;
+    $orderColumn = $columns['created_at'] ?? ($columns['id'] ?? '');
+    $orderSql = $orderColumn !== '' ? ' ORDER BY `' . str_replace('`', '``', $orderColumn) . '` DESC' : '';
+    $stmt = $conn->prepare('SELECT * FROM contact_inquiry' . $orderSql);
+    $stmt->execute();
+    $inquiries = fetchStatementRows($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+} catch (Throwable $throwable) {
+    if (isset($conn) && $conn instanceof mysqli) {
+        closeDBConnection($conn);
+    }
+    setFlash('error', 'Unable to load contact inquiries from contact_inquiry.');
 }
 
-if ($listingFilter > 0) {
-    $query .= ' AND c.listing_id = ?';
-    $types .= 'i';
-    $params[] = $listingFilter;
-}
+$valueFor = static function (array $row, array $candidates): string {
+    foreach ($candidates as $candidate) {
+        if (array_key_exists($candidate, $row) && trim((string) $row[$candidate]) !== '') {
+            return (string) $row[$candidate];
+        }
+    }
 
-$query .= ' ORDER BY c.updated_at DESC';
-$stmt = $conn->prepare($query);
-if ($types !== '') {
-    $stmt->bind_param($types, ...$params);
-}
-$stmt->execute();
-$conversations = fetchStatementRows($stmt);
-$stmt->close();
-closeDBConnection($conn);
+    return '';
+};
 ?>
 <?php require_once __DIR__ . '/../includes/admin_header.php'; ?>
     <section class="admin-card admin-card-grid">
         <div style="grid-column: 1 / -1;">
             <h2>Property Inquiries</h2>
-            <p>Filter and manage inbound property inquiry threads.</p>
-            <form method="get" style="display:flex; gap:12px; flex-wrap:wrap; margin:18px 0 0;">
-                <select name="status" style="padding:12px 14px; border-radius:12px; border:1px solid #cbd5e1; background:#fff; color:#0f172a;">
-                    <option value="">All statuses</option>
-                    <option value="open"<?php echo $statusFilter === 'open' ? ' selected' : ''; ?>>Open</option>
-                    <option value="resolved"<?php echo $statusFilter === 'resolved' ? ' selected' : ''; ?>>Resolved</option>
-                </select>
-                <input type="number" name="listing_id" placeholder="Listing ID" value="<?php echo esc((string) $listingFilter); ?>" style="padding:12px 14px; border-radius:12px; border:1px solid #cbd5e1; width:140px;">
-                <button type="submit" class="btn-admin">Apply</button>
-            </form>
+            <p>Inbound inquiries stored in the existing contact_inquiry table.</p>
             <div style="overflow-x:auto; margin-top:22px;">
                 <table style="width:100%; border-collapse: collapse;">
                     <thead>
                         <tr style="text-align:left; color:#475569; font-size:14px; border-bottom:1px solid rgba(15,23,42,0.08);">
-                            <th style="padding:12px 10px;">Conversation</th>
-                            <th style="padding:12px 10px;">User</th>
-                            <th style="padding:12px 10px;">Status</th>
-                            <th style="padding:12px 10px;">Updated</th>
-                            <th style="padding:12px 10px;">Action</th>
+                            <th style="padding:12px 10px;">Property</th>
+                            <th style="padding:12px 10px;">Customer</th>
+                            <th style="padding:12px 10px;">Email</th>
+                            <th style="padding:12px 10px;">Phone</th>
+                            <th style="padding:12px 10px;">Message</th>
+                            <th style="padding:12px 10px;">Created</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($conversations as $conversation): ?>
+                        <?php foreach ($inquiries as $inquiry): ?>
                             <tr>
                                 <td style="padding:12px 10px; font-weight:600;">
-                                    <?php echo esc($conversation['property_title']); ?>
+                                    <?php echo esc($valueFor($inquiry, ['property_title', 'title', 'property_id', 'listing_id'])); ?>
                                 </td>
                                 <td style="padding:12px 10px;">
-                                    <?php echo esc($conversation['user_name']); ?>
+                                    <?php echo esc($valueFor($inquiry, ['full_name', 'customer_name', 'name', 'user_name'])); ?>
                                 </td>
                                 <td style="padding:12px 10px;">
-                                    <?php echo esc(ucfirst($conversation['status'])); ?>
+                                    <?php echo esc($valueFor($inquiry, ['email', 'customer_email'])); ?>
                                 </td>
                                 <td style="padding:12px 10px;">
-                                    <?php echo esc(date('d M Y H:i', strtotime($conversation['updated_at']))); ?>
+                                    <?php echo esc($valueFor($inquiry, ['phone', 'customer_phone', 'mobile'])); ?>
                                 </td>
-                                <td style="padding:12px 10px;"><a href="inquiry_chat.php?conversation_id=<?php echo (int) $conversation['id']; ?>" class="btn-admin">Open</a></td>
+                                <td style="padding:12px 10px;">
+                                    <?php echo esc(textExcerpt($valueFor($inquiry, ['message', 'inquiry_message', 'comments']), 80)); ?>
+                                </td>
+                                <td style="padding:12px 10px;">
+                                    <?php echo esc($valueFor($inquiry, ['created_at'])); ?>
+                                </td>
                             </tr>
                         <?php endforeach; ?>
-                        <?php if (empty($conversations)): ?>
-                            <tr><td colspan="5" style="padding:18px 10px; color:#64748b;">No inquiries match this filter.</td></tr>
+                        <?php if (empty($inquiries)): ?>
+                            <tr><td colspan="6" style="padding:18px 10px; color:#64748b;">No inquiries found in contact_inquiry.</td></tr>
                         <?php endif; ?>
                     </tbody>
                 </table>

@@ -70,26 +70,28 @@ try {
         ], 422);
     }
 
-    $sql = 'SELECT id, title, price, area, location, property_type, description, amenities, images, video, subscription_type, created_at
-            FROM listings
-            WHERE ' . getListingActiveSql('created_at', 'subscription_type');
+    $sql = 'SELECT l.id, l.title, l.price, l.area, l.location, l.property_type, l.description, l.amenities, l.images, l.video,
+                   l.subscription_type, l.created_at, u.name AS seller_name
+            FROM listings l
+            INNER JOIN users u ON u.id = l.user_id
+            WHERE ' . getListingActiveSql('l.created_at', 'l.subscription_type');
     $types = '';
     $params = [];
 
     if ($location !== '') {
-        $sql .= ' AND location LIKE ?';
+        $sql .= ' AND l.location LIKE ?';
         $types .= 's';
         $params[] = '%' . $location . '%';
     }
 
     if ($propertyType !== '' && $propertyType !== 'All') {
-        $sql .= ' AND property_type = ?';
+        $sql .= ' AND l.property_type = ?';
         $types .= 's';
         $params[] = $propertyType;
     }
 
     if ($keyword !== '') {
-        $sql .= ' AND (title LIKE ? OR location LIKE ? OR description LIKE ?)';
+        $sql .= ' AND (l.title LIKE ? OR l.location LIKE ? OR l.description LIKE ?)';
         $types .= 'sss';
         $params[] = '%' . $keyword . '%';
         $params[] = '%' . $keyword . '%';
@@ -97,30 +99,30 @@ try {
     }
 
     if ($minPrice !== null) {
-        $sql .= ' AND price >= ?';
+        $sql .= ' AND l.price >= ?';
         $types .= 'd';
         $params[] = $minPrice;
     }
 
     if ($maxPrice !== null) {
-        $sql .= ' AND price <= ?';
+        $sql .= ' AND l.price <= ?';
         $types .= 'd';
         $params[] = $maxPrice;
     }
 
     if ($minArea !== null) {
-        $sql .= ' AND area >= ?';
+        $sql .= ' AND l.area >= ?';
         $types .= 'd';
         $params[] = $minArea;
     }
 
     if ($maxArea !== null) {
-        $sql .= ' AND area <= ?';
+        $sql .= ' AND l.area <= ?';
         $types .= 'd';
         $params[] = $maxArea;
     }
 
-    $sql .= " ORDER BY FIELD(LOWER(subscription_type), 'featured', 'premium', 'basic') ASC, created_at DESC LIMIT 24";
+    $sql .= " ORDER BY FIELD(LOWER(l.subscription_type), 'featured', 'premium', 'basic') ASC, l.created_at DESC LIMIT 24";
 
     $conn = getDBConnection();
     $stmt = $conn->prepare($sql);

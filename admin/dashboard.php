@@ -17,10 +17,15 @@ $stmt->execute();
 $userCount = (int) (fetchStatementRow($stmt)['total'] ?? 0);
 $stmt->close();
 
-$stmt = $conn->prepare('SELECT COUNT(*) AS total FROM conversations');
-$stmt->execute();
-$conversationCount = (int) (fetchStatementRow($stmt)['total'] ?? 0);
-$stmt->close();
+$inquiryCount = 0;
+try {
+    $stmt = $conn->prepare('SELECT COUNT(*) AS total FROM contact_inquiry');
+    $stmt->execute();
+    $inquiryCount = (int) (fetchStatementRow($stmt)['total'] ?? 0);
+    $stmt->close();
+} catch (Throwable $throwable) {
+    error_log('Unable to count contact_inquiry records: ' . $throwable->getMessage());
+}
 
 $recentListingsStmt = $conn->prepare(
     'SELECT id, title, price, location, created_at FROM listings ORDER BY created_at DESC LIMIT 5'
@@ -43,9 +48,9 @@ closeDBConnection($conn);
             <div class="admin-card-value"><?php echo esc((string) $userCount); ?></div>
         </article>
         <article class="admin-card">
-            <h2>Conversations</h2>
-            <p>Property inquiries and conversations pending review.</p>
-            <div class="admin-card-value"><?php echo esc((string) $conversationCount); ?></div>
+            <h2>Inquiries</h2>
+            <p>Property inquiries submitted through the contact form.</p>
+            <div class="admin-card-value"><?php echo esc((string) $inquiryCount); ?></div>
         </article>
     </section>
 

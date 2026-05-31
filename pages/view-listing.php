@@ -82,9 +82,7 @@ $sellerPhone = trim((string) ($listing['seller_phone'] ?? ''));
 $phoneDigits = preg_replace('/\D+/', '', $sellerPhone) ?? '';
 $callUrl = $phoneDigits !== '' ? 'tel:' . $phoneDigits : '';
 $whatsAppUrl = $phoneDigits !== '' ? 'https://wa.me/' . $phoneDigits : '';
-$contactEmail = trim((string) ($listing['seller_email'] ?? ''));
-$contactSubject = rawurlencode('Inquiry about ' . (string) ($listing['title'] ?? 'property'));
-$contactUrl = $contactEmail !== '' ? 'mailto:' . $contactEmail . '?subject=' . $contactSubject : '';
+$contactSellerUrl = $listing ? buildContactSellerUrl('../contact.php', $listing) : '../contact.php';
 
 $isSavedProperty = false;
 if ($listing && getCurrentUserId()) {
@@ -199,7 +197,7 @@ require_once __DIR__ . '/../includes/header.php';
                             <h2>Contact Buttons</h2>
                         </div>
                         <div class="contact-button-row">
-                            <a class="btn-dark" href="<?php echo esc($contactUrl !== '' ? $contactUrl : '../contact.php'); ?>">Contact Seller</a>
+                            <a class="btn-dark contact-seller-btn" href="<?php echo esc($contactSellerUrl); ?>">Contact Seller</a>
                             <a class="btn-outline <?php echo $callUrl === '' ? 'is-disabled' : ''; ?>" href="<?php echo esc($callUrl !== '' ? $callUrl : '#'); ?>" <?php echo $callUrl === '' ? 'aria-disabled="true"' : ''; ?>>Call Now</a>
                             <a class="btn-outline <?php echo $whatsAppUrl === '' ? 'is-disabled' : ''; ?>" href="<?php echo esc($whatsAppUrl !== '' ? $whatsAppUrl : '#'); ?>" target="_blank" rel="noopener noreferrer" <?php echo $whatsAppUrl === '' ? 'aria-disabled="true"' : ''; ?>>WhatsApp</a>
                         </div>
@@ -282,34 +280,9 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
             </section>
 
-            <section class="detail-card property-section">
-                <div class="section-heading">
-                    <h2>Chat with Admin</h2>
-                </div>
-                <div class="user-chat-panel" data-conversation-id="0">
-                    <div class="chatbox-messages" id="chatbox-messages">
-                        <div class="chatbox-welcome">
-                            <p>Start a conversation about this property</p>
-                        </div>
-                    </div>
-                    <form class="chatbox-form" id="chatbox-form" data-listing-id="<?php echo (int) $listingId; ?>" data-endpoint="../messages/send_message.php" data-fetch-endpoint="../messages/fetch_messages.php">
-                        <div class="chatbox-input-group">
-                            <textarea 
-                                id="chatbox-input" 
-                                name="message" 
-                                class="chatbox-input" 
-                                placeholder="Type your message..." 
-                                rows="3"
-                            ></textarea>
-                            <button type="submit" class="chatbox-send-btn">Send</button>
-                        </div>
-                    </form>
-                </div>
-            </section>
-
             <section class="contact-button-row contact-button-row-bottom">
                 <a href="../search.php" class="btn-outline">Back to Search</a>
-                <a class="btn-dark" href="<?php echo esc($contactUrl !== '' ? $contactUrl : '../contact.php'); ?>">Contact Seller</a>
+                <a class="btn-dark contact-seller-btn" href="<?php echo esc($contactSellerUrl); ?>">Contact Seller</a>
                 <a class="btn-outline <?php echo $callUrl === '' ? 'is-disabled' : ''; ?>" href="<?php echo esc($callUrl !== '' ? $callUrl : '#'); ?>" <?php echo $callUrl === '' ? 'aria-disabled="true"' : ''; ?>>Call Now</a>
             </section>
         </section>

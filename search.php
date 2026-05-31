@@ -19,14 +19,16 @@ if (!in_array($propertyType, $allowedPropertyTypes, true)) {
     $propertyType = 'All';
 }
 
-$sql = 'SELECT id, title, price, area, location, property_type, description, images, subscription_type, created_at
-        FROM listings
-        WHERE ' . getListingActiveSql('created_at', 'subscription_type');
+$sql = 'SELECT l.id, l.title, l.price, l.area, l.location, l.property_type, l.description, l.images, l.subscription_type, l.created_at,
+               u.name AS seller_name
+        FROM listings l
+        INNER JOIN users u ON u.id = l.user_id
+        WHERE ' . getListingActiveSql('l.created_at', 'l.subscription_type');
 $types = '';
 $params = [];
 
 if ($keyword !== '') {
-    $sql .= ' AND (title LIKE ? OR location LIKE ? OR description LIKE ?)';
+    $sql .= ' AND (l.title LIKE ? OR l.location LIKE ? OR l.description LIKE ?)';
     $types .= 'sss';
     $params[] = '%' . $keyword . '%';
     $params[] = '%' . $keyword . '%';
@@ -34,42 +36,42 @@ if ($keyword !== '') {
 }
 
 if ($location !== '') {
-    $sql .= ' AND location LIKE ?';
+    $sql .= ' AND l.location LIKE ?';
     $types .= 's';
     $params[] = '%' . $location . '%';
 }
 
 if ($propertyType !== 'All') {
-    $sql .= ' AND property_type = ?';
+    $sql .= ' AND l.property_type = ?';
     $types .= 's';
     $params[] = $propertyType;
 }
 
 if ($minPrice !== '' && is_numeric($minPrice)) {
-    $sql .= ' AND price >= ?';
+    $sql .= ' AND l.price >= ?';
     $types .= 'd';
     $params[] = (float) $minPrice;
 }
 
 if ($maxPrice !== '' && is_numeric($maxPrice)) {
-    $sql .= ' AND price <= ?';
+    $sql .= ' AND l.price <= ?';
     $types .= 'd';
     $params[] = (float) $maxPrice;
 }
 
 if ($minArea !== '' && is_numeric($minArea)) {
-    $sql .= ' AND area >= ?';
+    $sql .= ' AND l.area >= ?';
     $types .= 'd';
     $params[] = (float) $minArea;
 }
 
 if ($maxArea !== '' && is_numeric($maxArea)) {
-    $sql .= ' AND area <= ?';
+    $sql .= ' AND l.area <= ?';
     $types .= 'd';
     $params[] = (float) $maxArea;
 }
 
-$sql .= " ORDER BY FIELD(LOWER(subscription_type), 'featured', 'premium', 'basic') ASC, created_at DESC";
+$sql .= " ORDER BY FIELD(LOWER(l.subscription_type), 'featured', 'premium', 'basic') ASC, l.created_at DESC";
 
 $conn = getDBConnection();
 $stmt = $conn->prepare($sql);
@@ -199,6 +201,7 @@ $savedListingIds = getSavedListingIdsForUser(getCurrentUserId());
         <div class="empty-results">No listings found.</div>
       <?php else: ?>
         <?php foreach ($listings as $listing): ?>
+          <?php $contactSellerUrl = buildContactSellerUrl('contact.php', $listing); ?>
           <article
             class="listing-card"
             data-href="pages/view-listing.php?id=<?php echo (int) $listing['id']; ?>"
@@ -232,6 +235,7 @@ $savedListingIds = getSavedListingIdsForUser(getCurrentUserId());
                 <?php echo in_array((int) $listing['id'], $savedListingIds, true) ? 'Remove from Wishlist' : 'Save to Wishlist'; ?>
               </button>
               <a class="listing-view-btn" href="pages/view-listing.php?id=<?php echo (int) $listing['id']; ?>">View Details</a>
+              <a class="listing-view-btn contact-seller-btn" href="<?php echo esc($contactSellerUrl); ?>">Contact Seller</a>
             </div>
           </article>
         <?php endforeach; ?>

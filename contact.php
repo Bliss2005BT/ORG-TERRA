@@ -8,6 +8,275 @@ function escContact(string $value): string
     return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
 }
 
+function addContactDebug(array &$debugItems, string $label, $value): void
+{
+    $debugItems[] = [
+        'label' => $label,
+        'value' => $value,
+    ];
+}
+
+function cleanContactTextParam(array $source, string $key, int $maxLength): string
+{
+    $value = requestString($source, $key);
+    $value = preg_replace('/[\x00-\x1F\x7F]/', ' ', $value) ?? '';
+    $value = normalizeText($value);
+
+    if (textLength($value) <= $maxLength) {
+        return $value;
+    }
+
+    return function_exists('mb_substr') ? mb_substr($value, 0, $maxLength) : substr($value, 0, $maxLength);
+}
+
+function cleanContactPropertyId(array $source): string
+{
+    $propertyId = normalizeText(requestString($source, 'property_id'));
+
+    return preg_match('/^\d{1,10}$/', $propertyId) ? $propertyId : '';
+}
+
+function cleanContactHeader(string $value): string
+{
+    return str_replace(["\r", "\n"], '', $value);
+}
+
+function getContactListingContext(int $propertyId): ?array
+{
+    if ($propertyId <= 0) {
+        return null;
+    }
+
+    $conn = getDBConnection();
+    $stmt = $conn->prepare(
+        'SELECT l.id, l.title, l.location, u.name AS seller_name, u.email AS seller_email
+         FROM listings l
+         INNER JOIN users u ON u.id = l.user_id
+         WHERE l.id = ?
+         LIMIT 1'
+    );
+    $stmt->bind_param('i', $propertyId);
+    $stmt->execute();
+    $listing = fetchStatementRow($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $listing;
+}
+
+function getContactInquiryColumns(mysqli $conn, ?array &$debugItems = null): array
+{
+    $tablesResult = $conn->query("SHOW TABLES LIKE 'contact_inquiry'");
+    $tableExists = $tablesResult instanceof mysqli_result && $tablesResult->num_rows > 0;
+    if ($tablesResult instanceof mysqli_result) {
+        $tablesResult->free();
+    }
+
+    if ($debugItems !== null) {
+        addContactDebug($debugItems, 'contact_inquiry table exists', $tableExists ? 'yes' : 'no');
+    }
+
+    if (!$tableExists) {
+        if ($debugItems !== null) {
+            $similarTables = [];
+            $similarResult = $conn->query("SHOW TABLES LIKE '%contact%'");
+            if ($similarResult instanceof mysqli_result) {
+                while ($row = $similarResult->fetch_array(MYSQLI_NUM)) {
+                    $similarTables[] = (string) ($row[0] ?? '');
+                }
+                $similarResult->free();
+            }
+
+            addContactDebug($debugItems, 'similar contact tables found', $similarTables);
+        }
+
+        throw new RuntimeException('The required contact_inquiry table was not found. Check the exact table name in MySQL.');
+    }
+
+    $result = $conn->query('SHOW COLUMNS FROM contact_inquiry');
+    $columns = [];
+    while ($row = $result->fetch_assoc()) {
+        $field = (string) ($row['Field'] ?? '');
+        if ($field !== '') {
+            $columns[strtolower($field)] = [
+                'name' => $field,
+                'type' => (string) ($row['Type'] ?? ''),
+                'null' => (string) ($row['Null'] ?? ''),
+                'key' => (string) ($row['Key'] ?? ''),
+                'default' => $row['Default'] ?? null,
+                'extra' => (string) ($row['Extra'] ?? ''),
+            ];
+        }
+    }
+    $result->free();
+
+    if ($debugItems !== null) {
+        addContactDebug($debugItems, 'contact_inquiry columns', $columns);
+    }
+
+    return $columns;
+}
+
+function pickContactInquiryColumn(array $columns, array $candidates): string
+{
+    foreach ($candidates as $candidate) {
+        $key = strtolower($candidate);
+        if (isset($columns[$key])) {
+            return (string) $columns[$key]['name'];
+        }
+    }
+
+    return '';
+}
+
+function addContactInquiryValue(array &$insertValues, string $column, $value): void
+{
+    if ($column !== '') {
+        $insertValues[$column] = $value;
+    }
+}
+
+function storeContactInquiry(mysqli $conn, array $formValues, array &$debugItems = []): array
+{
+    addContactDebug($debugItems, 'database connection', [
+        'status' => 'connected',
+        'host_info' => $conn->host_info,
+        'server_info' => $conn->server_info,
+        'database' => DB_NAME,
+    ]);
+
+    $columns = getContactInquiryColumns($conn, $debugItems);
+    $insertValues = [];
+
+    $propertyIdColumn = pickContactInquiryColumn($columns, ['property_id', 'listing_id']);
+    $nameColumn = pickContactInquiryColumn($columns, ['full_name', 'customer_name', 'name', 'user_name']);
+    $emailColumn = pickContactInquiryColumn($columns, ['email', 'customer_email']);
+    $phoneColumn = pickContactInquiryColumn($columns, ['phone', 'customer_phone', 'mobile']);
+    $messageColumn = pickContactInquiryColumn($columns, ['message', 'inquiry_message', 'comments']);
+
+    foreach ([
+        'property_id' => $propertyIdColumn,
+        'customer name' => $nameColumn,
+        'customer email' => $emailColumn,
+        'customer phone' => $phoneColumn,
+        'message' => $messageColumn,
+    ] as $label => $column) {
+        if ($column === '') {
+            throw new RuntimeException('contact_inquiry is missing the required ' . $label . ' column.');
+        }
+    }
+
+    addContactInquiryValue($insertValues, $propertyIdColumn, $formValues['property_id'] !== '' ? $formValues['property_id'] : null);
+    addContactInquiryValue($insertValues, pickContactInquiryColumn($columns, ['property_title', 'title']), $formValues['property_title']);
+    addContactInquiryValue($insertValues, pickContactInquiryColumn($columns, ['property_location', 'location']), $formValues['property_location']);
+    addContactInquiryValue($insertValues, pickContactInquiryColumn($columns, ['seller_name']), $formValues['seller_name']);
+    addContactInquiryValue($insertValues, $nameColumn, $formValues['fullName']);
+    addContactInquiryValue($insertValues, $emailColumn, $formValues['email']);
+    addContactInquiryValue($insertValues, $phoneColumn, $formValues['phone']);
+    addContactInquiryValue($insertValues, pickContactInquiryColumn($columns, ['subject']), $formValues['subject']);
+    addContactInquiryValue($insertValues, pickContactInquiryColumn($columns, ['inquiry_type', 'type']), $formValues['inquiryType']);
+    addContactInquiryValue($insertValues, $messageColumn, $formValues['message']);
+
+    $insertColumns = array_keys($insertValues);
+    $placeholders = array_fill(0, count($insertColumns), '?');
+    $types = str_repeat('s', count($insertColumns));
+    $values = array_values($insertValues);
+
+    if (isset($columns['created_at'])) {
+        $insertColumns[] = $columns['created_at'];
+        $placeholders[] = 'CURRENT_TIMESTAMP';
+    }
+
+    $quotedColumns = array_map(static fn (string $column): string => '`' . str_replace('`', '``', $column) . '`', $insertColumns);
+    $sql = 'INSERT INTO `contact_inquiry` (' . implode(', ', $quotedColumns) . ') VALUES (' . implode(', ', $placeholders) . ')';
+    addContactDebug($debugItems, 'final INSERT SQL', $sql);
+    addContactDebug($debugItems, 'prepared statement bind types', $types);
+    addContactDebug($debugItems, 'prepared statement values', $values);
+
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param($types, ...$values);
+    $executeResult = $stmt->execute();
+    $insertId = $stmt->insert_id;
+    $affectedRows = $stmt->affected_rows;
+    addContactDebug($debugItems, 'query execution result', [
+        'execute_returned' => $executeResult ? 'true' : 'false',
+        'affected_rows' => $affectedRows,
+        'insert_id' => $insertId,
+        'statement_errno' => $stmt->errno,
+        'statement_error' => $stmt->error,
+    ]);
+    $stmt->close();
+
+    return [
+        'sql' => $sql,
+        'affected_rows' => $affectedRows,
+        'insert_id' => $insertId,
+    ];
+}
+
+function sendContactInquiryEmail(array $formValues, string $sellerEmail = ''): void
+{
+    $recipients = getAdminEmails();
+    if (filter_var($sellerEmail, FILTER_VALIDATE_EMAIL)) {
+        $recipients[] = strtolower($sellerEmail);
+    }
+
+    $recipients = array_values(array_unique(array_filter($recipients, static fn (string $email): bool => filter_var($email, FILTER_VALIDATE_EMAIL) !== false)));
+    if ($recipients === []) {
+        error_log('Contact inquiry email skipped because no valid recipients are configured.');
+        return;
+    }
+
+    $propertyLines = [];
+    if ($formValues['property_id'] !== '') {
+        $propertyLines[] = 'Property ID: ' . $formValues['property_id'];
+    }
+    if ($formValues['property_title'] !== '') {
+        $propertyLines[] = 'Property Title: ' . $formValues['property_title'];
+    }
+    if ($formValues['property_location'] !== '') {
+        $propertyLines[] = 'Property Location: ' . $formValues['property_location'];
+    }
+    if ($formValues['seller_name'] !== '') {
+        $propertyLines[] = 'Seller Name: ' . $formValues['seller_name'];
+    }
+
+    $bodyLines = [
+        'New inquiry received from Terra Invest Co.',
+        '',
+        'Customer Details',
+        'Name: ' . $formValues['fullName'],
+        'Email: ' . $formValues['email'],
+        'Phone: ' . $formValues['phone'],
+        'Inquiry Type: ' . $formValues['inquiryType'],
+        'Subject: ' . $formValues['subject'],
+        '',
+    ];
+
+    if ($propertyLines !== []) {
+        $bodyLines[] = 'Property Details';
+        $bodyLines = array_merge($bodyLines, $propertyLines, ['']);
+    }
+
+    $bodyLines[] = 'Message';
+    $bodyLines[] = $formValues['message'];
+
+    $host = preg_replace('/[^A-Za-z0-9.-]/', '', (string) ($_SERVER['SERVER_NAME'] ?? 'localhost')) ?: 'localhost';
+    $subject = cleanContactHeader('New property inquiry: ' . $formValues['subject']);
+    $replyName = cleanContactHeader($formValues['fullName']);
+    $headers = [
+        'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=UTF-8',
+        'From: Terra Invest Co. <no-reply@' . $host . '>',
+        'Reply-To: ' . $replyName . ' <' . cleanContactHeader($formValues['email']) . '>',
+        'X-Mailer: PHP/' . phpversion(),
+    ];
+
+    if (!mail(implode(',', $recipients), $subject, implode("\n", $bodyLines), implode("\r\n", $headers))) {
+        error_log('Contact inquiry email could not be sent by PHP mail().');
+    }
+}
+
 $formValues = [
     'fullName' => '',
     'email' => '',
@@ -15,16 +284,43 @@ $formValues = [
     'subject' => '',
     'inquiryType' => '',
     'message' => '',
+    'property_id' => cleanContactPropertyId($_GET),
+    'property_title' => cleanContactTextParam($_GET, 'title', 160),
+    'property_location' => cleanContactTextParam($_GET, 'location', 180),
+    'seller_name' => cleanContactTextParam($_GET, 'seller_name', 80),
 ];
+
+if ($formValues['property_title'] !== '') {
+    $formValues['subject'] = textExcerpt('Inquiry about ' . $formValues['property_title'], 120, '');
+    $formValues['inquiryType'] = 'Buying';
+}
+
 $formAlertType = '';
 $formAlertMessage = '';
+$isContactDebug = requestString($_GET, 'debug') === '1' || requestString($_POST, 'contact_debug') === '1';
+$contactDebugItems = [];
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($isContactDebug) {
+    addContactDebug($contactDebugItems, 'request method', (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+    addContactDebug($contactDebugItems, 'raw POST data received', $_POST);
+    addContactDebug($contactDebugItems, 'raw GET data received', $_GET);
+}
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     foreach ($formValues as $key => $value) {
         $formValues[$key] = trim(requestString($_POST, $key));
     }
 
+    $formValues['property_id'] = cleanContactPropertyId($_POST);
+    $formValues['property_title'] = cleanContactTextParam($_POST, 'property_title', 160);
+    $formValues['property_location'] = cleanContactTextParam($_POST, 'property_location', 180);
+    $formValues['seller_name'] = cleanContactTextParam($_POST, 'seller_name', 80);
+
     $errors = [];
+
+    if ($isContactDebug) {
+        addContactDebug($contactDebugItems, 'normalized form values before validation', $formValues);
+    }
 
     if (textLength($formValues['fullName']) < 2 || textLength($formValues['fullName']) > 80) {
         $errors[] = 'Full name should be between 2 and 80 characters.';
@@ -52,26 +348,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Message should be between 20 and 1000 characters.';
     }
 
+    if ($formValues['property_id'] !== '' && !preg_match('/^\d{1,10}$/', $formValues['property_id'])) {
+        $errors[] = 'Invalid property reference.';
+    }
+
+    if (textLength($formValues['property_title']) > 160 || textLength($formValues['property_location']) > 180 || textLength($formValues['seller_name']) > 80) {
+        $errors[] = 'Property details are too long.';
+    }
+
+    $sellerEmail = '';
+    if (!$errors && $formValues['property_id'] !== '') {
+        $listingContext = getContactListingContext((int) $formValues['property_id']);
+        if ($listingContext) {
+            // Trust canonical database values over URL values before storing or emailing.
+            $formValues['property_title'] = normalizeText((string) ($listingContext['title'] ?? $formValues['property_title']));
+            $formValues['property_location'] = normalizeText((string) ($listingContext['location'] ?? $formValues['property_location']));
+            $formValues['seller_name'] = normalizeText((string) ($listingContext['seller_name'] ?? $formValues['seller_name']));
+            $sellerEmail = normalizeText((string) ($listingContext['seller_email'] ?? ''));
+        }
+    }
+
     if (!$errors) {
         try {
             $conn = getDBConnection();
-            $stmt = $conn->prepare(
-                'INSERT INTO contact_inquiries
-                (full_name, email, phone, subject, inquiry_type, message)
-                VALUES (?, ?, ?, ?, ?, ?)'
-            );
-            $stmt->bind_param(
-                'ssssss',
-                $formValues['fullName'],
-                $formValues['email'],
-                $formValues['phone'],
-                $formValues['subject'],
-                $formValues['inquiryType'],
-                $formValues['message']
-            );
-            $stmt->execute();
-            $stmt->close();
+            addContactDebug($contactDebugItems, 'database connection file', 'Loaded through includes/bootstrap.php -> config/db.php');
+            $insertResult = storeContactInquiry($conn, $formValues, $contactDebugItems);
             closeDBConnection($conn);
+            $conn = null;
+            if ($isContactDebug) {
+                addContactDebug($contactDebugItems, 'insert summary', $insertResult);
+            }
+            sendContactInquiryEmail($formValues, $sellerEmail);
 
             $formAlertType = 'success';
             $formAlertMessage = 'Thanks for reaching out. Your inquiry has been sent successfully.';
@@ -79,12 +386,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $formValues[$key] = '';
             }
         } catch (Throwable $throwable) {
+            if (isset($conn) && $conn instanceof mysqli) {
+                closeDBConnection($conn);
+            }
+
+            if ($isContactDebug) {
+                addContactDebug($contactDebugItems, 'PHP/SQL exception', [
+                    'type' => get_class($throwable),
+                    'code' => $throwable->getCode(),
+                    'message' => $throwable->getMessage(),
+                    'file' => $throwable->getFile(),
+                    'line' => $throwable->getLine(),
+                ]);
+            }
+
             $formAlertType = 'error';
             $formAlertMessage = 'We could not send your inquiry right now. Please try again later.';
         }
     } else {
+        if ($isContactDebug) {
+            addContactDebug($contactDebugItems, 'validation errors', $errors);
+        }
+
         $formAlertType = 'error';
         $formAlertMessage = implode(' ', $errors);
+    }
+} elseif ($isContactDebug) {
+    try {
+        $conn = getDBConnection();
+        addContactDebug($contactDebugItems, 'database connection file', 'Loaded through includes/bootstrap.php -> config/db.php');
+        addContactDebug($contactDebugItems, 'database connection', [
+            'status' => 'connected',
+            'host_info' => $conn->host_info,
+            'server_info' => $conn->server_info,
+            'database' => DB_NAME,
+        ]);
+        getContactInquiryColumns($conn, $contactDebugItems);
+        closeDBConnection($conn);
+        $conn = null;
+    } catch (Throwable $throwable) {
+        if (isset($conn) && $conn instanceof mysqli) {
+            closeDBConnection($conn);
+        }
+
+        addContactDebug($contactDebugItems, 'PHP/SQL exception', [
+            'type' => get_class($throwable),
+            'code' => $throwable->getCode(),
+            'message' => $throwable->getMessage(),
+            'file' => $throwable->getFile(),
+            'line' => $throwable->getLine(),
+        ]);
     }
 }
 ?>
@@ -929,7 +1280,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <?php endif; ?>
                     </div>
 
+                    <?php if ($isContactDebug): ?>
+                        <div style="margin: 0 0 18px; padding: 16px; border: 1px solid #d92d20; border-radius: 16px; background: #fff6f5; color: #0d0d0d;">
+                            <h3 style="margin: 0 0 12px; font-size: 1rem;">Temporary Contact Debug</h3>
+                            <p style="margin: 0 0 12px; color: #5d5d59; font-size: 0.9rem;">Remove or disable with <code>?debug=1</code> after the database insert is confirmed.</p>
+                            <?php foreach ($contactDebugItems as $debugItem): ?>
+                                <details open style="margin-top: 10px;">
+                                    <summary style="cursor: pointer; font-weight: 700;"><?php echo escContact((string) $debugItem['label']); ?></summary>
+                                    <pre style="white-space: pre-wrap; overflow-x: auto; margin: 8px 0 0; padding: 10px; border-radius: 10px; background: #ffffff; border: 1px solid #e4e4e0; font-size: 0.84rem;"><?php echo escContact(print_r($debugItem['value'], true)); ?></pre>
+                                </details>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+
                     <form id="contact-form" class="contact-form" method="post" action="contact.php" novalidate>
+                        <?php if ($isContactDebug): ?>
+                            <input type="hidden" name="contact_debug" value="1">
+                        <?php endif; ?>
+                        <input type="hidden" name="property_id" value="<?php echo escContact($formValues['property_id']); ?>">
+
+                        <?php if ($formValues['property_id'] !== '' || $formValues['property_title'] !== '' || $formValues['property_location'] !== '' || $formValues['seller_name'] !== ''): ?>
+                            <div class="field-grid">
+                                <div class="field" data-field="property_title">
+                                    <label for="property-title">Property Title</label>
+                                    <input
+                                        id="property-title"
+                                        name="property_title"
+                                        type="text"
+                                        value="<?php echo escContact($formValues['property_title']); ?>"
+                                        maxlength="160"
+                                        readonly
+                                    >
+                                </div>
+
+                                <div class="field" data-field="property_location">
+                                    <label for="property-location">Property Location</label>
+                                    <input
+                                        id="property-location"
+                                        name="property_location"
+                                        type="text"
+                                        value="<?php echo escContact($formValues['property_location']); ?>"
+                                        maxlength="180"
+                                        readonly
+                                    >
+                                </div>
+                            </div>
+
+                            <?php if ($formValues['seller_name'] !== ''): ?>
+                                <input type="hidden" name="seller_name" value="<?php echo escContact($formValues['seller_name']); ?>">
+                            <?php else: ?>
+                                <input type="hidden" name="seller_name" value="">
+                            <?php endif; ?>
+                        <?php else: ?>
+                            <input type="hidden" name="property_title" value="">
+                            <input type="hidden" name="property_location" value="">
+                            <input type="hidden" name="seller_name" value="">
+                        <?php endif; ?>
+
                         <div class="field-grid">
                             <div class="field" data-field="fullName">
                                 <label for="full-name">Full Name</label>

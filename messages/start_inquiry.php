@@ -5,29 +5,27 @@ require_once __DIR__ . '/../includes/bootstrap.php';
 requireLogin();
 
 $listingId = (int) requestString($_POST, 'listing_id');
-$message = trim((string) requestString($_POST, 'message'));
+$listing = null;
 
-if ($listingId <= 0 || $message === '') {
-    setFlash('error', 'Please provide a message for your inquiry.');
-    redirectTo('inbox.php');
+if ($listingId > 0) {
+    $conn = getDBConnection();
+    $stmt = $conn->prepare(
+        'SELECT l.id, l.title, l.location, u.name AS seller_name
+         FROM listings l
+         INNER JOIN users u ON u.id = l.user_id
+         WHERE l.id = ?
+         LIMIT 1'
+    );
+    $stmt->bind_param('i', $listingId);
+    $stmt->execute();
+    $listing = fetchStatementRow($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
 }
 
-$listing = getListingById($listingId);
 if (!$listing) {
     setFlash('error', 'The selected listing could not be found.');
-    redirectTo('inbox.php');
+    redirectTo('../search.php');
 }
 
-$conversation = getOrCreateConversationForUser($listingId, getCurrentUserId());
-if (!$conversation || empty($conversation['id'])) {
-    setFlash('error', 'Unable to create inquiry at this time.');
-    redirectTo('inbox.php');
-}
-
-if (!saveConversationMessage((int) $conversation['id'], 'user', getCurrentUserId(), $message)) {
-    setFlash('error', 'Unable to send your message. Please try again.');
-    redirectTo('conversation.php?conversation_id=' . (int) $conversation['id']);
-}
-
-setFlash('success', 'Your inquiry was sent successfully.');
-redirectTo('conversation.php?conversation_id=' . (int) $conversation['id']);
+redirectTo('../' . buildContactSellerUrl('contact.php', $listing));

@@ -71,7 +71,6 @@ if ($listing) {
     }
 }
 
-$isVerifiedProperty = $availableDocumentCount === 3;
 $amenitiesText = trim((string) ($listing['amenities'] ?? ''));
 $listingImages = $listing['image_list'] ?? [];
 $primaryImage = $listingImages[0] ?? '';
@@ -97,14 +96,6 @@ require_once __DIR__ . '/../includes/header.php';
         <section class="page-panel property-panel">
             <div class="property-heading">
                 <div class="property-heading-main">
-                    <div class="property-badge-row">
-                        <span class="badge badge-<?php echo esc($listing['subscription_type']); ?>">
-                            <?php echo $listing['subscription_type'] === 'featured' ? '&#11088; ' : ''; ?><?php echo esc($listing['badge_label']); ?>
-                        </span>
-                        <?php if ($isVerifiedProperty): ?>
-                            <span class="badge property-verified-badge"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Verified Property</span>
-                        <?php endif; ?>
-                    </div>
                     <h1><?php echo esc($listing['title']); ?></h1>
                     <p class="page-subtext"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <?php echo esc($listing['location']); ?> | <?php echo esc($listing['property_type']); ?></p>
                 </div>
@@ -190,6 +181,24 @@ require_once __DIR__ . '/../includes/header.php';
                         </div>
                     </section>
 
+                    <section class="property-section">
+                        <div class="section-heading">
+                            <h2>Property Details</h2>
+                        </div>
+                        <p class="property-rich-text"><?php echo nl2br(esc((string) $listing['description'])); ?></p>
+                    </section>
+
+                    <section class="property-section">
+                        <div class="section-heading">
+                            <h2><i class="fa-solid fa-bolt" aria-hidden="true"></i> Amenities</h2>
+                        </div>
+                        <?php if ($amenitiesText !== ''): ?>
+                            <p class="property-rich-text"><?php echo nl2br(esc($amenitiesText)); ?></p>
+                        <?php else: ?>
+                            <p class="empty-copy">No amenities specified.</p>
+                        <?php endif; ?>
+                    </section>
+
                     <section class="property-section property-contact-actions">
                         <div class="contact-button-row">
                             <a class="btn-dark contact-seller-btn" href="<?php echo esc($contactSellerUrl); ?>">Contact Seller</a>
@@ -228,24 +237,6 @@ require_once __DIR__ . '/../includes/header.php';
                     <?php endif; ?>
                 </section>
             <?php endif; ?>
-
-            <section class="detail-card property-section">
-                <div class="section-heading">
-                    <h2>Property Details</h2>
-                </div>
-                <p class="property-rich-text"><?php echo nl2br(esc((string) $listing['description'])); ?></p>
-            </section>
-
-            <section class="detail-card property-section">
-                <div class="section-heading">
-                    <h2><i class="fa-solid fa-bolt" aria-hidden="true"></i> Amenities</h2>
-                </div>
-                <?php if ($amenitiesText !== ''): ?>
-                    <p class="property-rich-text"><?php echo nl2br(esc($amenitiesText)); ?></p>
-                <?php else: ?>
-                    <p class="empty-copy">No amenities specified.</p>
-                <?php endif; ?>
-            </section>
 
             <section class="detail-card property-section">
                 <div class="section-heading">

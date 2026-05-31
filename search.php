@@ -203,31 +203,24 @@ $savedListingIds = getSavedListingIdsForUser(getCurrentUserId());
         <?php foreach ($listings as $listing): ?>
           <?php $contactSellerUrl = buildContactSellerUrl('contact.php', $listing); ?>
           <article
-            class="listing-card"
+            class="listing-card plan-<?php echo esc($listing['subscription_type']); ?>"
             data-href="pages/view-listing.php?id=<?php echo (int) $listing['id']; ?>"
             tabindex="0"
             role="link"
-            aria-label="View listing in <?php echo esc(formatListingLocation($listing['location'])); ?>"
+            aria-label="View <?php echo esc($listing['title']); ?> in <?php echo esc(formatListingLocation($listing['location'])); ?>"
           >
-            <?php if ($listing['image'] !== ''): ?>
-              <img src="<?php echo esc($listing['image']); ?>" alt="<?php echo esc($listing['title']); ?>">
-            <?php else: ?>
-              <div class="empty-thumb">No image uploaded</div>
-            <?php endif; ?>
-
-            <div class="listing-content">
-              <p class="listing-price"><?php echo esc(formatListingPrice((float) $listing['price'])); ?></p>
-              <p class="listing-location"><?php echo esc(formatListingLocation($listing['location'])); ?></p>
-              <div class="listing-meta">
-                <span class="listing-area"><?php echo esc(formatListingArea((float) $listing['area'])); ?></span>
-                <span class="listing-type"><?php echo esc($listing['property_type']); ?></span>
-              </div>
-              <?php if (trim((string) $listing['description']) !== ''): ?>
-                <p class="listing-text"><?php echo esc(textExcerpt(trim((string) $listing['description']), 58)); ?></p>
+            <div class="listing-media">
+              <?php if ($listing['image'] !== ''): ?>
+                <img src="<?php echo esc($listing['image']); ?>" alt="<?php echo esc($listing['title']); ?>">
+              <?php else: ?>
+                <div class="empty-thumb">No image uploaded</div>
               <?php endif; ?>
+              <span class="listing-pill badge-<?php echo esc($listing['subscription_type']); ?>">
+                <?php echo $listing['subscription_type'] === 'featured' ? '&#11088; ' : ''; ?><?php echo esc($listing['badge_label']); ?>
+              </span>
               <button
                 type="button"
-                class="btn-outline btn-save-property btn-wishlist-icon <?php echo in_array((int) $listing['id'], $savedListingIds, true) ? 'is-saved' : ''; ?>"
+                class="btn-outline btn-save-property btn-wishlist-icon listing-save-btn <?php echo in_array((int) $listing['id'], $savedListingIds, true) ? 'is-saved' : ''; ?>"
                 data-save-property
                 data-listing-id="<?php echo (int) $listing['id']; ?>"
                 data-action="<?php echo in_array((int) $listing['id'], $savedListingIds, true) ? 'unsave' : 'save'; ?>"
@@ -236,8 +229,26 @@ $savedListingIds = getSavedListingIdsForUser(getCurrentUserId());
               >
                 <i class="<?php echo in_array((int) $listing['id'], $savedListingIds, true) ? 'fa-solid' : 'fa-regular'; ?> fa-heart" aria-hidden="true"></i>
               </button>
-              <a class="listing-view-btn" href="pages/view-listing.php?id=<?php echo (int) $listing['id']; ?>">View Details</a>
-              <a class="listing-view-btn contact-seller-btn" href="<?php echo esc($contactSellerUrl); ?>">Contact Seller</a>
+            </div>
+
+            <div class="listing-content">
+              <div class="listing-copy">
+                <p class="listing-price"><?php echo esc(formatListingPrice((float) $listing['price'])); ?></p>
+                <h3><?php echo esc($listing['title']); ?></h3>
+                <p class="listing-location"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><?php echo esc(formatListingLocation($listing['location'])); ?></p>
+                <div class="listing-meta">
+                  <span class="listing-area"><?php echo esc(formatListingArea((float) $listing['area'])); ?></span>
+                  <span class="listing-type"><?php echo esc($listing['property_type']); ?></span>
+                </div>
+                <?php if (trim((string) $listing['description']) !== ''): ?>
+                  <p class="listing-text"><?php echo esc(textExcerpt(trim((string) $listing['description']), 92)); ?></p>
+                <?php endif; ?>
+                <p class="listing-expiry">Valid until <?php echo esc(formatDisplayDate($listing['listing_expiry_date'])); ?></p>
+              </div>
+              <div class="listing-actions">
+                <a class="listing-view-btn" href="pages/view-listing.php?id=<?php echo (int) $listing['id']; ?>">View Details</a>
+                <a class="listing-view-btn contact-seller-btn" href="<?php echo esc($contactSellerUrl); ?>">Contact Seller</a>
+              </div>
             </div>
           </article>
         <?php endforeach; ?>

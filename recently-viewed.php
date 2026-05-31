@@ -30,6 +30,8 @@ $recentlyViewed = getRecentlyViewedProperties(getCurrentUserId());
                         <?php endif; ?>
 
                         <div class="listing-content">
+                            <div class="listing-card-top"><h2><?php echo esc($listing['title']); ?></h2><span class="listing-badge">Recently Viewed</span></div>
+                            <p class="recent-view-date">Last viewed <?php echo esc(date('d M Y H:i', strtotime($listing['viewed_at']))); ?></p>
                             <p class="listing-price"><?php echo esc(formatListingPrice((float) $listing['price'])); ?></p>
                             <p class="listing-location"><?php echo esc(formatListingLocation($listing['location'])); ?></p>
                             <div class="listing-meta">
@@ -39,11 +41,8 @@ $recentlyViewed = getRecentlyViewedProperties(getCurrentUserId());
                             <?php if (trim((string) $listing['description']) !== ''): ?>
                                 <p class="listing-text"><?php echo esc(textExcerpt(trim((string) $listing['description']), 58)); ?></p>
                             <?php endif; ?>
-                            <div class="listing-meta listing-meta-small">
-                                <span>Viewed on <?php echo esc(date('d M Y H:i', strtotime($listing['viewed_at']))); ?></span>
-                            </div>
                             <div class="listing-actions">
-                                <a class="listing-view-btn" href="pages/view-listing.php?id=<?php echo (int) $listing['id']; ?>">View Details</a>
+                                <a class="listing-view-btn" href="pages/view-listing.php?id=<?php echo (int) $listing['id']; ?>">Continue Viewing</a>
                                 <a class="listing-view-btn contact-seller-btn" href="<?php echo esc($contactSellerUrl); ?>">Contact Seller</a>
                             </div>
                         </div>

@@ -13,6 +13,7 @@ if (!$conversation || (int) $conversation['user_id'] !== getCurrentUserId()) {
 }
 
 $listing = getListingById((int) $conversation['listing_id']);
+markConversationMessagesRead($conversationId, 'user');
 $messages = getConversationMessages($conversationId);
 $pageTitle = 'Conversation';
 ?>
@@ -38,7 +39,7 @@ $pageTitle = 'Conversation';
                         <article class="conversation-message <?php echo $message['sender_type'] === 'admin' ? 'admin-message' : 'user-message'; ?>">
                             <div class="message-content">
                                 <p><?php echo esc($message['message']); ?></p>
-                                <span><?php echo esc(ucfirst($message['sender_type'])); ?> · <?php echo esc(date('d M Y H:i', strtotime($message['created_at']))); ?></span>
+                                <span><?php echo esc(ucfirst($message['sender_type'])); ?> Â· <?php echo esc(date('d M Y H:i', strtotime($message['created_at']))); ?></span>
                             </div>
                         </article>
                     <?php endforeach; ?>
@@ -46,7 +47,7 @@ $pageTitle = 'Conversation';
             </div>
 
             <form id="chatbox-form" class="chatbox-form" data-conversation-id="<?php echo (int) $conversationId; ?>" data-endpoint="send_message.php" action="javascript:void(0);">
-                <textarea id="chatbox-input" name="message" rows="4" placeholder="Type your message..." required></textarea>
+                <textarea id="chatbox-input" class="chatbox-input" name="message" rows="4" placeholder="Type your message..." required></textarea>
                 <button type="submit" class="btn-dark">Send Message</button>
             </form>
         </div>

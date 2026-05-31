@@ -1134,42 +1134,617 @@ function getListingById(int $listingId): ?array
     return $listing;
 }
 
+function normalizeConversationStatus(string $status): string
+{
+    $normalized = strtolower(trim(str_replace(['_', '-'], ' ', $status)));
+    $allowed = [
+        'pending' => 'pending',
+        'active' => 'active',
+        'site visit scheduled' => 'site_visit_scheduled',
+        'site_visit_scheduled' => 'site_visit_scheduled',
+        'closed' => 'closed',
+    ];
+
+    return $allowed[$normalized] ?? 'pending';
+}
+
+function getConversationStatusLabel(string $status): string
+{
+    return [
+        'pending' => 'Pending',
+        'active' => 'Active',
+        'site_visit_scheduled' => 'Site Visit Scheduled',
+        'closed' => 'Closed',
+    ][normalizeConversationStatus($status)] ?? 'Pending';
+}
+
 function ensureConversationTables(mysqli $conn): void
 {
-    // Conversations/chats are intentionally disabled. Inquiries are stored only in contact_inquiry.
+    static $isEnsured = false;
+    if ($isEnsured) {
+        return;
+    }
+
+    $conn->query(
+        'CREATE TABLE IF NOT EXISTS inquiries (
+            inquiry_id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            property_id INT NOT NULL,
+            message TEXT NOT NULL,
+            status ENUM("pending", "active", "site_visit_scheduled", "closed") NOT NULL DEFAULT "pending",
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_inquiries_user_id (user_id),
+            INDEX idx_inquiries_property_id (property_id),
+            INDEX idx_inquiries_status (status),
+            INDEX idx_inquiries_created_at (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+
+    $conn->query(
+        'CREATE TABLE IF NOT EXISTS conversations (
+            conversation_id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            property_id INT NOT NULL,
+            inquiry_id INT NULL,
+            status ENUM("pending", "active", "site_visit_scheduled", "closed") NOT NULL DEFAULT "pending",
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_conversation_user_property (user_id, property_id),
+            INDEX idx_conversations_user_id (user_id),
+            INDEX idx_conversations_property_id (property_id),
+            INDEX idx_conversations_inquiry_id (inquiry_id),
+            INDEX idx_conversations_status (status),
+            INDEX idx_conversations_updated_at (updated_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+
+    $conn->query(
+        'CREATE TABLE IF NOT EXISTS messages (
+            message_id INT AUTO_INCREMENT PRIMARY KEY,
+            conversation_id INT NOT NULL,
+            sender_type ENUM("user", "admin") NOT NULL,
+            sender_id INT NOT NULL,
+            message TEXT NOT NULL,
+            is_read TINYINT(1) NOT NULL DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_messages_conversation_id (conversation_id),
+            INDEX idx_messages_sender (sender_type, sender_id),
+            INDEX idx_messages_is_read (is_read),
+            INDEX idx_messages_created_at (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+
+    $conn->query(
+        'CREATE TABLE IF NOT EXISTS site_visit_requests (
+            visit_id INT AUTO_INCREMENT PRIMARY KEY,
+            conversation_id INT NOT NULL,
+            user_id INT NOT NULL,
+            property_id INT NOT NULL,
+            requested_at DATETIME NOT NULL,
+            scheduled_at DATETIME NULL,
+            status ENUM("pending", "approved", "rejected", "rescheduled") NOT NULL DEFAULT "pending",
+            admin_note TEXT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_visits_conversation_id (conversation_id),
+            INDEX idx_visits_user_id (user_id),
+            INDEX idx_visits_property_id (property_id),
+            INDEX idx_visits_status (status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+
+    $isEnsured = true;
 }
 
 function getConversationById(int $conversationId): ?array
 {
-    return null;
+    if ($conversationId <= 0) {
+        return null;
+    }
+
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $stmt = $conn->prepare(
+        'SELECT c.conversation_id AS id, c.conversation_id, c.user_id, c.property_id AS listing_id, c.property_id,
+                c.inquiry_id, c.status, c.created_at, c.updated_at,
+                u.name AS user_name, u.email AS user_email,
+                l.title AS property_title, l.location AS property_location, l.images AS property_images
+         FROM conversations c
+         INNER JOIN users u ON u.id = c.user_id
+         INNER JOIN listings l ON l.id = c.property_id
+         WHERE c.conversation_id = ?
+         LIMIT 1'
+    );
+    $stmt->bind_param('i', $conversationId);
+    $stmt->execute();
+    $conversation = fetchStatementRow($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+
+    if (!$conversation) {
+        return null;
+    }
+
+    $images = json_decode((string) ($conversation['property_images'] ?? '[]'), true) ?: [];
+    $conversation['property_image'] = $images[0] ?? '';
+    $conversation['status_label'] = getConversationStatusLabel((string) $conversation['status']);
+
+    return $conversation;
 }
 
 function getConversationByListingForUser(int $listingId, int $userId): ?array
 {
-    return null;
+    if ($listingId <= 0 || $userId <= 0) {
+        return null;
+    }
+
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $stmt = $conn->prepare(
+        'SELECT conversation_id
+         FROM conversations
+         WHERE property_id = ? AND user_id = ?
+         LIMIT 1'
+    );
+    $stmt->bind_param('ii', $listingId, $userId);
+    $stmt->execute();
+    $row = fetchStatementRow($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $row ? getConversationById((int) $row['conversation_id']) : null;
 }
 
-function getOrCreateConversationForUser(int $listingId, int $userId): array
+function getOrCreateConversationForUser(int $listingId, int $userId, string $initialMessage = ''): array
 {
-    return [];
+    $existing = getConversationByListingForUser($listingId, $userId);
+    if ($existing) {
+        return $existing;
+    }
+
+    $message = normalizeText($initialMessage) !== '' ? normalizeText($initialMessage) : 'I am interested in this property.';
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $conn->begin_transaction();
+
+    try {
+        $status = 'pending';
+        $stmt = $conn->prepare(
+            'INSERT INTO inquiries (user_id, property_id, message, status)
+             VALUES (?, ?, ?, ?)'
+        );
+        $stmt->bind_param('iiss', $userId, $listingId, $message, $status);
+        $stmt->execute();
+        $inquiryId = (int) $stmt->insert_id;
+        $stmt->close();
+
+        $stmt = $conn->prepare(
+            'INSERT INTO conversations (user_id, property_id, inquiry_id, status)
+             VALUES (?, ?, ?, ?)'
+        );
+        $stmt->bind_param('iiis', $userId, $listingId, $inquiryId, $status);
+        $stmt->execute();
+        $conversationId = (int) $stmt->insert_id;
+        $stmt->close();
+
+        $isRead = 0;
+        $senderType = 'user';
+        $stmt = $conn->prepare(
+            'INSERT INTO messages (conversation_id, sender_type, sender_id, message, is_read)
+             VALUES (?, ?, ?, ?, ?)'
+        );
+        $stmt->bind_param('isisi', $conversationId, $senderType, $userId, $message, $isRead);
+        $stmt->execute();
+        $stmt->close();
+
+        $conn->commit();
+    } catch (Throwable $exception) {
+        $conn->rollback();
+        closeDBConnection($conn);
+        throw $exception;
+    }
+
+    closeDBConnection($conn);
+
+    return getConversationById($conversationId) ?? [];
 }
 
 function saveConversationMessage(int $conversationId, string $senderType, int $senderId, string $message): bool
 {
-    return false;
+    $senderType = strtolower(trim($senderType));
+    $message = normalizeText($message);
+    if ($conversationId <= 0 || !in_array($senderType, ['user', 'admin'], true) || $senderId <= 0 || $message === '') {
+        return false;
+    }
+
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $isRead = $senderType === 'admin' ? 0 : 0;
+    $conn->begin_transaction();
+
+    try {
+        $stmt = $conn->prepare(
+            'INSERT INTO messages (conversation_id, sender_type, sender_id, message, is_read)
+             VALUES (?, ?, ?, ?, ?)'
+        );
+        $stmt->bind_param('isisi', $conversationId, $senderType, $senderId, $message, $isRead);
+        $success = $stmt->execute();
+        $stmt->close();
+
+        $status = $senderType === 'admin' ? 'active' : 'active';
+        $stmt = $conn->prepare(
+            'UPDATE conversations c
+             LEFT JOIN inquiries i ON i.inquiry_id = c.inquiry_id
+             SET c.status = IF(c.status = "closed", c.status, ?),
+                 i.status = IF(i.status = "closed", i.status, ?),
+                 c.updated_at = CURRENT_TIMESTAMP
+             WHERE c.conversation_id = ?'
+        );
+        $stmt->bind_param('ssi', $status, $status, $conversationId);
+        $stmt->execute();
+        $stmt->close();
+        $conn->commit();
+    } catch (Throwable $exception) {
+        $conn->rollback();
+        closeDBConnection($conn);
+        throw $exception;
+    }
+
+    closeDBConnection($conn);
+
+    return $success;
 }
 
 function getConversationMessages(int $conversationId): array
 {
-    return [];
+    if ($conversationId <= 0) {
+        return [];
+    }
+
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $stmt = $conn->prepare(
+        'SELECT message_id AS id, message_id, conversation_id, sender_type, sender_id, message, is_read, created_at
+         FROM messages
+         WHERE conversation_id = ?
+         ORDER BY created_at ASC, message_id ASC'
+    );
+    $stmt->bind_param('i', $conversationId);
+    $stmt->execute();
+    $messages = fetchStatementRows($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $messages;
 }
 
 function getUserConversations(int $userId): array
 {
-    return [];
+    if ($userId <= 0) {
+        return [];
+    }
+
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $stmt = $conn->prepare(
+        'SELECT c.conversation_id AS id, c.conversation_id, c.user_id, c.property_id, c.status, c.updated_at,
+                l.title AS property_title, l.location AS property_location, l.images AS property_images,
+                COALESCE(last_msg.message, "Conversation started") AS last_message,
+                COALESCE(last_msg.created_at, c.created_at) AS last_message_at,
+                SUM(CASE WHEN m.sender_type = "admin" AND m.is_read = 0 THEN 1 ELSE 0 END) AS unread_count
+         FROM conversations c
+         INNER JOIN listings l ON l.id = c.property_id
+         LEFT JOIN messages m ON m.conversation_id = c.conversation_id
+         LEFT JOIN messages last_msg ON last_msg.message_id = (
+            SELECT m2.message_id FROM messages m2 WHERE m2.conversation_id = c.conversation_id ORDER BY m2.created_at DESC, m2.message_id DESC LIMIT 1
+         )
+         WHERE c.user_id = ?
+         GROUP BY c.conversation_id, last_msg.message_id
+         ORDER BY last_message_at DESC, c.conversation_id DESC'
+    );
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $rows = fetchStatementRows($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+
+    foreach ($rows as &$row) {
+        $images = json_decode((string) ($row['property_images'] ?? '[]'), true) ?: [];
+        $row['property_image'] = $images[0] ?? '';
+        $row['status_label'] = getConversationStatusLabel((string) $row['status']);
+    }
+
+    return $rows;
 }
 
 function updateConversationStatus(int $conversationId, string $status): bool
 {
-    return false;
+    $status = normalizeConversationStatus($status);
+    if ($conversationId <= 0) {
+        return false;
+    }
+
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $stmt = $conn->prepare(
+        'UPDATE conversations c
+         LEFT JOIN inquiries i ON i.inquiry_id = c.inquiry_id
+         SET c.status = ?, i.status = ?, c.updated_at = CURRENT_TIMESTAMP
+         WHERE c.conversation_id = ?'
+    );
+    $stmt->bind_param('ssi', $status, $status, $conversationId);
+    $success = $stmt->execute();
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $success;
+}
+
+function markConversationMessagesRead(int $conversationId, string $readerType): void
+{
+    $readerType = strtolower(trim($readerType));
+    $senderToMark = $readerType === 'admin' ? 'user' : 'admin';
+    if ($conversationId <= 0 || !in_array($senderToMark, ['user', 'admin'], true)) {
+        return;
+    }
+
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $stmt = $conn->prepare('UPDATE messages SET is_read = 1 WHERE conversation_id = ? AND sender_type = ?');
+    $stmt->bind_param('is', $conversationId, $senderToMark);
+    $stmt->execute();
+    $stmt->close();
+    closeDBConnection($conn);
+}
+
+function ensureAdminTables(mysqli $conn): void
+{
+    static $isEnsured = false;
+    if ($isEnsured) {
+        return;
+    }
+
+    $conn->query(
+        'CREATE TABLE IF NOT EXISTS admins (
+            admin_id INT AUTO_INCREMENT PRIMARY KEY,
+            name VARCHAR(120) NOT NULL,
+            email VARCHAR(180) NOT NULL UNIQUE,
+            password VARCHAR(255) NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_admins_email (email)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+
+    $isEnsured = true;
+}
+
+function isAdminLoggedIn(): bool
+{
+    return !empty($_SESSION['admin_id']);
+}
+
+function requireAdminLogin(string $redirectPath = 'login.php'): void
+{
+    if (!isAdminLoggedIn()) {
+        redirectTo($redirectPath);
+    }
+}
+
+function setAuthenticatedAdmin(array $admin): void
+{
+    session_regenerate_id(true);
+    $_SESSION['admin_id'] = (int) ($admin['admin_id'] ?? 0);
+    $_SESSION['admin_name'] = normalizeText((string) ($admin['name'] ?? 'Admin'));
+    $_SESSION['admin_email'] = strtolower(trim((string) ($admin['email'] ?? '')));
+}
+
+function getCurrentAdminId(): int
+{
+    return (int) ($_SESSION['admin_id'] ?? 0);
+}
+
+function getCurrentAdminName(): string
+{
+    return $_SESSION['admin_name'] ?? 'Admin';
+}
+
+function fetchAdminDashboardStats(): array
+{
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $stats = [
+        'total_properties' => 0,
+        'active_properties' => 0,
+        'featured_properties' => 0,
+        'verified_properties' => 0,
+        'total_users' => 0,
+        'total_inquiries' => 0,
+        'active_conversations' => 0,
+    ];
+
+    $queries = [
+        'total_properties' => 'SELECT COUNT(*) AS total FROM listings',
+        'active_properties' => 'SELECT COUNT(*) AS total FROM listings WHERE ' . getListingActiveSql('created_at', 'subscription_type'),
+        'featured_properties' => 'SELECT COUNT(*) AS total FROM listings WHERE LOWER(subscription_type) = "featured"',
+        'verified_properties' => 'SELECT COUNT(*) AS total FROM listing_documents WHERE verification_status IN ("Verified", "Available", "Updated")',
+        'total_users' => 'SELECT COUNT(*) AS total FROM users',
+        'total_inquiries' => 'SELECT COUNT(*) AS total FROM inquiries',
+        'active_conversations' => 'SELECT COUNT(*) AS total FROM conversations WHERE status IN ("pending", "active", "site_visit_scheduled")',
+    ];
+
+    foreach ($queries as $key => $sql) {
+        try {
+            $row = $conn->query($sql)->fetch_assoc();
+            $stats[$key] = (int) ($row['total'] ?? 0);
+        } catch (Throwable $exception) {
+            $stats[$key] = 0;
+        }
+    }
+
+    closeDBConnection($conn);
+
+    return $stats;
+}
+
+function getAdminConversations(?string $status = null): array
+{
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $params = [];
+    $types = '';
+    $where = '';
+    if ($status !== null && $status !== '') {
+        $normalized = normalizeConversationStatus($status);
+        $where = 'WHERE c.status = ?';
+        $params[] = $normalized;
+        $types .= 's';
+    }
+
+    $sql = "SELECT c.conversation_id AS id, c.conversation_id, c.user_id, c.property_id, c.status, c.created_at, c.updated_at,
+                   u.name AS user_name, u.email AS user_email,
+                   l.title AS property_title, l.location AS property_location, l.images AS property_images,
+                   COALESCE(last_msg.message, 'Conversation started') AS last_message,
+                   COALESCE(last_msg.created_at, c.created_at) AS last_message_at,
+                   SUM(CASE WHEN m.sender_type = 'user' AND m.is_read = 0 THEN 1 ELSE 0 END) AS unread_count
+            FROM conversations c
+            INNER JOIN users u ON u.id = c.user_id
+            INNER JOIN listings l ON l.id = c.property_id
+            LEFT JOIN messages m ON m.conversation_id = c.conversation_id
+            LEFT JOIN messages last_msg ON last_msg.message_id = (
+                SELECT m2.message_id FROM messages m2 WHERE m2.conversation_id = c.conversation_id ORDER BY m2.created_at DESC, m2.message_id DESC LIMIT 1
+            )
+            {$where}
+            GROUP BY c.conversation_id, last_msg.message_id
+            ORDER BY last_message_at DESC, c.conversation_id DESC";
+
+    $stmt = $conn->prepare($sql);
+    if ($types !== '') {
+        $stmt->bind_param($types, ...$params);
+    }
+    $stmt->execute();
+    $rows = fetchStatementRows($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+
+    foreach ($rows as &$row) {
+        $images = json_decode((string) ($row['property_images'] ?? '[]'), true) ?: [];
+        $row['property_image'] = $images[0] ?? '';
+        $row['status_label'] = getConversationStatusLabel((string) $row['status']);
+    }
+
+    return $rows;
+}
+
+function getAdminListings(int $limit = 50): array
+{
+    $conn = getDBConnection();
+    ensureSavedPropertiesTable($conn);
+    ensureRecentlyViewedPropertiesTable($conn);
+    ensureConversationTables($conn);
+    $stmt = $conn->prepare(
+        'SELECT l.*, u.name AS seller_name,
+                (SELECT COUNT(*) FROM saved_properties s WHERE s.listing_id = l.id) AS saved_count,
+                (SELECT COUNT(*) FROM recently_viewed rv WHERE rv.listing_id = l.id) AS view_count,
+                (SELECT COUNT(*) FROM inquiries i WHERE i.property_id = l.id) AS inquiry_count
+         FROM listings l
+         INNER JOIN users u ON u.id = l.user_id
+         ORDER BY l.created_at DESC, l.id DESC
+         LIMIT ?'
+    );
+    $stmt->bind_param('i', $limit);
+    $stmt->execute();
+    $rows = [];
+    foreach (fetchStatementRows($stmt) as $row) {
+        $rows[] = hydrateListingRow($row);
+    }
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $rows;
+}
+
+function getAdminUsers(): array
+{
+    $conn = getDBConnection();
+    ensureSavedPropertiesTable($conn);
+    ensureRecentlyViewedPropertiesTable($conn);
+    ensureConversationTables($conn);
+    $result = $conn->query(
+        'SELECT u.id, u.name, u.email, u.created_at,
+                COUNT(DISTINCT i.inquiry_id) AS inquiry_count,
+                COUNT(DISTINCT s.id) AS saved_count,
+                COUNT(DISTINCT rv.id) AS recent_count
+         FROM users u
+         LEFT JOIN inquiries i ON i.user_id = u.id
+         LEFT JOIN saved_properties s ON s.user_id = u.id
+         LEFT JOIN recently_viewed rv ON rv.user_id = u.id
+         GROUP BY u.id
+         ORDER BY u.created_at DESC, u.id DESC'
+    );
+    $rows = [];
+    while ($row = $result->fetch_assoc()) {
+        $rows[] = $row;
+    }
+    closeDBConnection($conn);
+
+    return $rows;
+}
+
+function getAdminInquiryRows(?string $status = null): array
+{
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $where = '';
+    $types = '';
+    $params = [];
+    if ($status !== null && $status !== '') {
+        $where = 'WHERE i.status = ?';
+        $params[] = normalizeConversationStatus($status);
+        $types = 's';
+    }
+
+    $stmt = $conn->prepare(
+        "SELECT i.*, u.name AS user_name, u.email AS user_email, l.title AS property_title, l.location AS property_location
+         FROM inquiries i
+         INNER JOIN users u ON u.id = i.user_id
+         INNER JOIN listings l ON l.id = i.property_id
+         {$where}
+         ORDER BY i.created_at DESC, i.inquiry_id DESC"
+    );
+    if ($types !== '') {
+        $stmt->bind_param($types, ...$params);
+    }
+    $stmt->execute();
+    $rows = fetchStatementRows($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $rows;
+}
+
+function getAdminActivityFeed(int $limit = 12): array
+{
+    $conn = getDBConnection();
+    ensureConversationTables($conn);
+    $items = [];
+    $queries = [
+        ['Property added', 'SELECT title AS label, created_at FROM listings ORDER BY created_at DESC LIMIT 4'],
+        ['Inquiry received', 'SELECT message AS label, created_at FROM inquiries ORDER BY created_at DESC LIMIT 4'],
+        ['Conversation started', 'SELECT CONCAT("Conversation #", conversation_id) AS label, created_at FROM conversations ORDER BY created_at DESC LIMIT 4'],
+        ['User registered', 'SELECT name AS label, created_at FROM users ORDER BY created_at DESC LIMIT 4'],
+    ];
+    foreach ($queries as [$type, $sql]) {
+        try {
+            $result = $conn->query($sql);
+            while ($row = $result->fetch_assoc()) {
+                $items[] = ['type' => $type, 'label' => (string) $row['label'], 'created_at' => (string) $row['created_at']];
+            }
+        } catch (Throwable $exception) {
+            continue;
+        }
+    }
+    usort($items, static fn (array $a, array $b): int => strcmp($b['created_at'], $a['created_at']));
+    closeDBConnection($conn);
+
+    return array_slice($items, 0, $limit);
 }

@@ -10,7 +10,7 @@
             this.form = document.querySelector(formSelector);
             this.messagesContainer = document.querySelector(messagesSelector);
             this.isAdmin = isAdmin;
-            this.conversationId = 0;
+            this.conversationId = parseInt(this.form.dataset.conversationId || '0', 10) || 0;
 
             if (!this.form) {
                 return;
@@ -30,7 +30,8 @@
         handleSubmit(e) {
             e.preventDefault();
 
-            const input = this.form.querySelector('.chatbox-input');
+            const input = this.form.querySelector('.chatbox-input, textarea[name=\"message\"], input[name=\"message\"]');
+            if (!input) return;
             const message = input.value.trim();
             const listingId = this.form.dataset.listingId;
 
@@ -120,7 +121,7 @@
                     <div class="chat-bubble">
                         ${this.escapeHtml(message.message)}
                     </div>
-                    <div class="chat-timestamp">${senderName} · ${timestamp}</div>
+                    <div class="chat-timestamp">${senderName} Â· ${timestamp}</div>
                 </div>
             `;
         }

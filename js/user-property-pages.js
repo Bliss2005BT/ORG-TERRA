@@ -35,9 +35,18 @@
         }
 
         const nextAction = isSaved ? 'unsave' : 'save';
+        const label = isSaved ? 'Remove from Wishlist' : 'Save to Wishlist';
         button.dataset.action = nextAction;
-        button.textContent = isSaved ? 'Remove from Wishlist' : 'Save to Wishlist';
+        button.setAttribute('aria-label', label);
+        button.setAttribute('title', label);
         button.classList.toggle('is-saved', isSaved);
+
+        if (button.classList.contains('btn-wishlist-icon')) {
+            button.innerHTML = `<i class="${isSaved ? 'fa-solid' : 'fa-regular'} fa-heart" aria-hidden="true"></i>`;
+            return;
+        }
+
+        button.textContent = label;
     }
 
     function initSaveProperty() {

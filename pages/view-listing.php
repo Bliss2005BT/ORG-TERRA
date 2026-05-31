@@ -78,10 +78,6 @@ $primaryImage = $listingImages[0] ?? '';
 $primaryImageUrl = $primaryImage !== '' ? $buildAssetUrl($primaryImage) : '';
 $fallbackImageUrl = ($appBasePath !== '' ? $appBasePath : '') . '/assets/logo_black.png';
 
-$sellerPhone = trim((string) ($listing['seller_phone'] ?? ''));
-$phoneDigits = preg_replace('/\D+/', '', $sellerPhone) ?? '';
-$callUrl = $phoneDigits !== '' ? 'tel:' . $phoneDigits : '';
-$whatsAppUrl = $phoneDigits !== '' ? 'https://wa.me/' . $phoneDigits : '';
 $contactSellerUrl = $listing ? buildContactSellerUrl('../contact.php', $listing) : '../contact.php';
 
 $isSavedProperty = false;
@@ -117,12 +113,14 @@ require_once __DIR__ . '/../includes/header.php';
                     <p class="page-subtext"><?php echo esc(number_format((float) $listing['area'], 2)); ?> sq ft</p>
                     <button
                         type="button"
-                        class="btn-outline btn-save-property"
+                        class="btn-outline btn-save-property btn-wishlist-icon <?php echo $isSavedProperty ? 'is-saved' : ''; ?>"
                         data-save-property
                         data-listing-id="<?php echo (int) $listingId; ?>"
                         data-action="<?php echo $isSavedProperty ? 'unsave' : 'save'; ?>"
+                        aria-label="<?php echo $isSavedProperty ? 'Remove from Wishlist' : 'Save to Wishlist'; ?>"
+                        title="<?php echo $isSavedProperty ? 'Remove from Wishlist' : 'Save to Wishlist'; ?>"
                     >
-                        <?php echo $isSavedProperty ? 'Remove from Wishlist' : 'Save to Wishlist'; ?>
+                        <i class="<?php echo $isSavedProperty ? 'fa-solid' : 'fa-regular'; ?> fa-heart" aria-hidden="true"></i>
                     </button>
                 </div>
             </div>
@@ -192,14 +190,9 @@ require_once __DIR__ . '/../includes/header.php';
                         </div>
                     </section>
 
-                    <section class="property-section">
-                        <div class="section-heading">
-                            <h2>Contact Buttons</h2>
-                        </div>
+                    <section class="property-section property-contact-actions">
                         <div class="contact-button-row">
                             <a class="btn-dark contact-seller-btn" href="<?php echo esc($contactSellerUrl); ?>">Contact Seller</a>
-                            <a class="btn-outline <?php echo $callUrl === '' ? 'is-disabled' : ''; ?>" href="<?php echo esc($callUrl !== '' ? $callUrl : '#'); ?>" <?php echo $callUrl === '' ? 'aria-disabled="true"' : ''; ?>>Call Now</a>
-                            <a class="btn-outline <?php echo $whatsAppUrl === '' ? 'is-disabled' : ''; ?>" href="<?php echo esc($whatsAppUrl !== '' ? $whatsAppUrl : '#'); ?>" target="_blank" rel="noopener noreferrer" <?php echo $whatsAppUrl === '' ? 'aria-disabled="true"' : ''; ?>>WhatsApp</a>
                         </div>
                     </section>
                 </article>
@@ -283,7 +276,6 @@ require_once __DIR__ . '/../includes/header.php';
             <section class="contact-button-row contact-button-row-bottom">
                 <a href="../search.php" class="btn-outline">Back to Search</a>
                 <a class="btn-dark contact-seller-btn" href="<?php echo esc($contactSellerUrl); ?>">Contact Seller</a>
-                <a class="btn-outline <?php echo $callUrl === '' ? 'is-disabled' : ''; ?>" href="<?php echo esc($callUrl !== '' ? $callUrl : '#'); ?>" <?php echo $callUrl === '' ? 'aria-disabled="true"' : ''; ?>>Call Now</a>
             </section>
         </section>
 

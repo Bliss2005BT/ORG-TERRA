@@ -409,6 +409,38 @@
     color: #111;
 }
 
+.btn-wishlist-icon {
+    width: 46px;
+    min-width: 46px;
+    height: 46px;
+    min-height: 46px;
+    padding: 0;
+    border-color: rgba(180, 35, 24, 0.18);
+    background: linear-gradient(180deg, #fff 0%, #fff5f5 100%);
+    color: #b42318;
+    font-size: 1.12rem;
+    box-shadow: 0 10px 24px rgba(180, 35, 24, 0.1);
+}
+
+.btn-wishlist-icon:hover,
+.btn-wishlist-icon.is-saved {
+    transform: translateY(-1px);
+    border-color: rgba(180, 35, 24, 0.32);
+    background: linear-gradient(180deg, #fff5f5 0%, #ffe4e6 100%);
+    color: #b42318;
+    box-shadow: 0 14px 30px rgba(180, 35, 24, 0.16);
+}
+
+.btn-wishlist-icon:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 4px rgba(180, 35, 24, 0.12), 0 14px 30px rgba(180, 35, 24, 0.16);
+}
+
+.property-price-box .btn-wishlist-icon {
+    margin-top: 12px;
+    margin-left: auto;
+}
+
 .listing-form {
     display: grid;
     gap: 18px;

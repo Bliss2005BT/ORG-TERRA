@@ -153,52 +153,46 @@ document.addEventListener('DOMContentLoaded', () => {
 
         setFeedback('', '');
         resultsContainer.innerHTML = data.listings.map((listing) => {
-          const planType = escapeHtml(listing.subscription_type || 'basic');
           const viewUrl = `pages/view-listing.php?id=${encodeURIComponent(listing.id)}`;
           const imageTag = listing.image
             ? `<img src="${escapeHtml(listing.image)}" alt="${escapeHtml(listing.title)}">`
             : '<div class="empty-thumb">No image uploaded</div>';
-          const badgeText = listing.subscription_type === 'featured'
-            ? '&#11088; Featured'
-            : escapeHtml(listing.badge_label || listing.subscription_name || listing.subscription_type);
           const saveAction = listing.is_saved ? 'unsave' : 'save';
           const saveLabel = listing.is_saved ? 'Remove from Wishlist' : 'Save to Wishlist';
           const heartStyle = listing.is_saved ? 'fa-solid' : 'fa-regular';
-          const description = listing.description ? `${escapeHtml(listing.description.slice(0, 150))}${listing.description.length > 150 ? '...' : ''}` : '';
-          const cardClass = `listing-card plan-${planType}`;
+          const description = listing.description ? `${escapeHtml(listing.description.slice(0, 190))}${listing.description.length > 190 ? '...' : ''}` : '';
 
           return `
-            <article class="${cardClass}" data-href="${viewUrl}" tabindex="0" role="link" aria-label="View ${escapeHtml(listing.title)} in ${escapeHtml(listing.location)}">
+            <article class="listing-card" data-href="${viewUrl}" tabindex="0" role="link" aria-label="View ${escapeHtml(listing.title)} in ${escapeHtml(listing.location)}">
               <div class="listing-media">
                 ${imageTag}
-                <span class="listing-pill badge-${planType}">${badgeText}</span>
-                <button
-                  type="button"
-                  class="btn-outline btn-save-property btn-wishlist-icon listing-save-btn ${listing.is_saved ? 'is-saved' : ''}"
-                  data-save-property
-                  data-listing-id="${escapeHtml(listing.id)}"
-                  data-action="${saveAction}"
-                  aria-label="${saveLabel}"
-                  title="${saveLabel}"
-                >
-                  <i class="${heartStyle} fa-heart" aria-hidden="true"></i>
-                </button>
               </div>
               <div class="listing-content">
-                <div class="listing-copy">
-                  <p class="listing-price">${formatCurrency(listing.price)}</p>
-                  <h3>${escapeHtml(listing.title)}</h3>
-                  <p class="listing-location"><i class="fa-solid fa-location-dot" aria-hidden="true"></i>${escapeHtml(listing.location)}</p>
-                  <div class="listing-meta">
-                    <span class="listing-area">${Number(listing.area).toLocaleString('en-IN')} sq ft</span>
-                    <span class="listing-type">${escapeHtml(listing.property_type)}</span>
+                <div class="listing-card-top">
+                  <div class="listing-copy">
+                    <p class="listing-price">${formatCurrency(listing.price)} <span>&bull; ${Number(listing.area).toLocaleString('en-IN')} sq ft</span></p>
+                    <h3>${escapeHtml(listing.title)}</h3>
+                    <p class="listing-location"><i class="fa-solid fa-location-dot" aria-hidden="true"></i>${escapeHtml(listing.location)}</p>
                   </div>
-                  ${description ? `<p class="listing-text">${description}</p>` : ''}
-                  <p class="listing-expiry">Valid until ${formatDate(listing.listing_expiry_date)}</p>
+                  <button
+                    type="button"
+                    class="btn-outline btn-save-property btn-wishlist-icon listing-save-btn ${listing.is_saved ? 'is-saved' : ''}"
+                    data-save-property
+                    data-listing-id="${escapeHtml(listing.id)}"
+                    data-action="${saveAction}"
+                    aria-label="${saveLabel}"
+                    title="${saveLabel}"
+                  >
+                    <i class="${heartStyle} fa-heart" aria-hidden="true"></i>
+                  </button>
                 </div>
-                <div class="listing-actions">
-                  <a class="listing-view-btn" href="${viewUrl}">View Details</a>
-                  <a class="listing-view-btn contact-seller-btn" href="${buildContactSellerUrl(listing)}">Contact Seller</a>
+                ${description ? `<p class="listing-text">${description}</p>` : ''}
+                <div class="listing-footer">
+                  <p class="listing-agent">${escapeHtml(listing.seller_name || 'Seller')}</p>
+                  <div class="listing-actions">
+                    <a class="listing-view-btn" href="${viewUrl}">View Details</a>
+                    <a class="listing-view-btn contact-seller-btn" href="${buildContactSellerUrl(listing)}">Contact Seller</a>
+                  </div>
                 </div>
               </div>
             </article>

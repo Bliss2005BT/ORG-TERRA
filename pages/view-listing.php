@@ -71,7 +71,6 @@ if ($listing) {
     }
 }
 
-$isVerifiedProperty = $availableDocumentCount === 3;
 $amenitiesText = trim((string) ($listing['amenities'] ?? ''));
 $listingImages = $listing['image_list'] ?? [];
 $primaryImage = $listingImages[0] ?? '';
@@ -97,14 +96,6 @@ require_once __DIR__ . '/../includes/header.php';
         <section class="page-panel property-panel">
             <div class="property-heading">
                 <div class="property-heading-main">
-                    <div class="property-badge-row">
-                        <span class="badge badge-<?php echo esc($listing['subscription_type']); ?>">
-                            <?php echo $listing['subscription_type'] === 'featured' ? '&#11088; ' : ''; ?><?php echo esc($listing['badge_label']); ?>
-                        </span>
-                        <?php if ($isVerifiedProperty): ?>
-                            <span class="badge property-verified-badge"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Verified Property</span>
-                        <?php endif; ?>
-                    </div>
                     <h1><?php echo esc($listing['title']); ?></h1>
                     <p class="page-subtext"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <?php echo esc($listing['location']); ?> | <?php echo esc($listing['property_type']); ?></p>
                 </div>

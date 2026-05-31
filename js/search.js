@@ -153,34 +153,52 @@ document.addEventListener('DOMContentLoaded', () => {
 
         setFeedback('', '');
         resultsContainer.innerHTML = data.listings.map((listing) => {
+          const viewUrl = `pages/view-listing.php?id=${encodeURIComponent(listing.id)}`;
           const imageTag = listing.image
             ? `<img src="${escapeHtml(listing.image)}" alt="${escapeHtml(listing.title)}">`
             : '<div class="empty-thumb">No image uploaded</div>';
-          const badgeText = listing.subscription_type === 'featured'
-            ? '&#11088; Featured'
-            : escapeHtml(listing.badge_label || listing.subscription_name || listing.subscription_type);
-          const cardClass = `listing-card plan-${escapeHtml(listing.subscription_type || 'basic')}`;
+          const saveAction = listing.is_saved ? 'unsave' : 'save';
+          const saveLabel = listing.is_saved ? 'Remove from Wishlist' : 'Save to Wishlist';
+          const heartStyle = listing.is_saved ? 'fa-solid' : 'fa-regular';
+          const description = listing.description ? `${escapeHtml(listing.description.slice(0, 190))}${listing.description.length > 190 ? '...' : ''}` : '';
 
           return `
-            <article class="${cardClass}">
-              ${imageTag}
+            <article class="listing-card" data-href="${viewUrl}" tabindex="0" role="link" aria-label="View ${escapeHtml(listing.title)} in ${escapeHtml(listing.location)}">
+              <div class="listing-media">
+                ${imageTag}
+              </div>
               <div class="listing-content">
-                <div class="listing-pill badge-${escapeHtml(listing.subscription_type || 'basic')}">${badgeText}</div>
-                <h3>${escapeHtml(listing.title)}</h3>
-                <p class="listing-location">${escapeHtml(listing.location)}</p>
-                <div class="listing-meta">
-                  <span>${escapeHtml(listing.property_type)}</span>
-                  <span>${formatCurrency(listing.price)}</span>
-                  <span>${Number(listing.area).toLocaleString()} sq ft</span>
+                <div class="listing-card-top">
+                  <div class="listing-copy">
+                    <p class="listing-price">${formatCurrency(listing.price)} <span>&bull; ${Number(listing.area).toLocaleString('en-IN')} sq ft</span></p>
+                    <h3>${escapeHtml(listing.title)}</h3>
+                    <p class="listing-location"><i class="fa-solid fa-location-dot" aria-hidden="true"></i>${escapeHtml(listing.location)}</p>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn-outline btn-save-property btn-wishlist-icon listing-save-btn ${listing.is_saved ? 'is-saved' : ''}"
+                    data-save-property
+                    data-listing-id="${escapeHtml(listing.id)}"
+                    data-action="${saveAction}"
+                    aria-label="${saveLabel}"
+                    title="${saveLabel}"
+                  >
+                    <i class="${heartStyle} fa-heart" aria-hidden="true"></i>
+                  </button>
                 </div>
-                <p class="listing-text">${escapeHtml((listing.description || '').slice(0, 130))}${listing.description && listing.description.length > 130 ? '...' : ''}</p>
-                <p class="listing-expiry">Valid until ${formatDate(listing.listing_expiry_date)}</p>
-                <a class="listing-view-btn" href="pages/view-listing.php?id=${listing.id}">View Listing</a>
-                <a class="listing-view-btn contact-seller-btn" href="${buildContactSellerUrl(listing)}">Contact Seller</a>
+                ${description ? `<p class="listing-text">${description}</p>` : ''}
+                <div class="listing-footer">
+                  <p class="listing-agent">${escapeHtml(listing.seller_name || 'Seller')}</p>
+                  <div class="listing-actions">
+                    <a class="listing-view-btn" href="${viewUrl}">View Details</a>
+                    <a class="listing-view-btn contact-seller-btn" href="${buildContactSellerUrl(listing)}">Contact Seller</a>
+                  </div>
+                </div>
               </div>
             </article>
           `;
         }).join('');
+        bindListingCards();
       })
       .catch((error) => {
         if (error.name === 'AbortError') {
@@ -203,6 +221,36 @@ document.addEventListener('DOMContentLoaded', () => {
           hideLoader();
         }
       });
+  }
+
+
+  function bindListingCards() {
+    if (!resultsContainer) {
+      return;
+    }
+
+    resultsContainer.querySelectorAll('.listing-card').forEach((card) => {
+      const href = card.dataset.href;
+      if (!href || card.dataset.cardBound === 'true') {
+        return;
+      }
+
+      card.dataset.cardBound = 'true';
+      card.addEventListener('click', (event) => {
+        if (event.target.closest('a') || event.target.closest('[data-save-property]')) {
+          return;
+        }
+
+        window.location.href = href;
+      });
+
+      card.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          window.location.href = href;
+        }
+      });
+    });
   }
 
   function validateFilters() {

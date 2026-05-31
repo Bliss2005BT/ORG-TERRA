@@ -34,33 +34,33 @@ $pageTitle = 'Admin Login';
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../assets/css/app.css">
-    <style>
-        body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: linear-gradient(135deg, #09131b 0%, #0f172a 65%); color: #f8fafc; font-family: 'Inter', Arial, sans-serif; }
-        .admin-login-shell { width: min(100%, 520px); padding: 32px; border-radius: 24px; background: rgba(15, 23, 42, 0.94); box-shadow: 0 28px 80px rgba(0, 0, 0, 0.28); }
-        .admin-login-shell h1 { margin: 0 0 12px; font-size: 32px; letter-spacing: -0.03em; }
-        .admin-login-shell p { margin: 0 0 20px; color: #cbd5e1; line-height: 1.6; }
-        .admin-login-form { display: grid; gap: 16px; }
-        .admin-login-form label { font-size: 14px; font-weight: 700; color: #e2e8f0; }
-        .admin-login-form input { width: 100%; min-height: 50px; border: 1px solid rgba(226, 232, 240, 0.16); border-radius: 12px; padding: 0 14px; background: rgba(255,255,255,0.06); color: #f8fafc; }
-        .admin-login-form input:focus { outline: 2px solid rgba(15, 118, 110, 0.7); }
-        .admin-login-form button { min-height: 52px; border: none; border-radius: 14px; background: #0f766e; color: #fff; font-weight: 700; cursor: pointer; }
-        .admin-login-error { padding: 14px 16px; border-radius: 14px; background: #fef2f2; color: #991b1b; }
-    </style>
 </head>
-<body>
-    <article class="admin-login-shell">
-        <h1>Admin Sign In</h1>
-        <p>Use your dedicated admin credentials to access the management console.</p>
-        <?php if ($adminLoginError !== ''): ?>
-            <div class="admin-login-error" role="alert"><?php echo esc($adminLoginError); ?></div>
-        <?php endif; ?>
-        <form method="post" class="admin-login-form" autocomplete="off">
-            <label for="admin-username">Admin Email</label>
-            <input id="admin-username" type="email" name="admin_username" autocomplete="username" required autofocus>
-            <label for="admin-password">Password</label>
-            <input id="admin-password" type="password" name="admin_password" autocomplete="current-password" required>
-            <button type="submit">Sign In</button>
-        </form>
-    </article>
+<body class="admin-login-body">
+    <main class="admin-login-shell" aria-labelledby="admin-login-title">
+        <section class="admin-login-panel">
+            <div class="admin-login-brand">
+                <img src="../assets/logo_black.png" alt="Terra Invest logo">
+                <span>Terra Invest Admin</span>
+            </div>
+            <p class="admin-login-kicker">Secure management portal</p>
+            <h1 id="admin-login-title">Welcome back</h1>
+            <p class="admin-login-copy">Sign in with your admin credentials to review listings, inquiries, messages, and user activity.</p>
+            <?php if ($adminLoginError !== ''): ?>
+                <div class="admin-login-error" role="alert"><?php echo esc($adminLoginError); ?></div>
+            <?php endif; ?>
+            <form method="post" class="admin-login-form" autocomplete="off">
+                <div class="admin-login-field">
+                    <label for="admin-username">Admin Email</label>
+                    <input id="admin-username" type="email" name="admin_username" placeholder="admin@example.com" autocomplete="username" required autofocus>
+                </div>
+                <div class="admin-login-field">
+                    <label for="admin-password">Password</label>
+                    <input id="admin-password" type="password" name="admin_password" placeholder="Enter password" autocomplete="current-password" required>
+                </div>
+                <button type="submit">Sign in to Dashboard</button>
+            </form>
+            <p class="admin-login-support">Authorized Terra Invest staff only.</p>
+        </section>
+    </main>
 </body>
 </html>

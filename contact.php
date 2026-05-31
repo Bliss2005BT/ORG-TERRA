@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/includes/bootstrap.php';
 
+$isLoggedIn = isUserLoggedIn();
+
 function escContact(string $value): string
 {
     return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
@@ -212,6 +214,15 @@ function storeContactInquiry(mysqli $conn, array $formValues, array &$debugItems
         'affected_rows' => $affectedRows,
         'insert_id' => $insertId,
     ];
+}
+
+function getAdminEmails(): array
+{
+    $adminEmails = [];
+    if (defined('ADMIN_EMAIL') && ADMIN_EMAIL !== '') {
+        $adminEmails[] = ADMIN_EMAIL;
+    }
+    return $adminEmails;
 }
 
 function sendContactInquiryEmail(array $formValues, string $sellerEmail = ''): void
@@ -1191,17 +1202,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     <button class="close-btn" type="button" onclick="toggleMenu()" aria-label="Close navigation menu">
                         <span>&times;</span>
                     </button>
-                    <a href="index.php#about" class="nav-item">About</a>
-                    <a href="index.php#features" class="nav-item">Features</a>
-                    <a href="services.php" class="nav-item">Services</a>
-                    <a href="contact.php" class="nav-item" aria-current="page">Contact US</a>
+                    <?php if (!$isLoggedIn): ?>
+                        <a href="index.php#about" class="nav-item">About</a>
+                        <a href="index.php#features" class="nav-item">Features</a>
+                        <a href="services.php" class="nav-item">Services</a>
+                        <a href="contact.php" class="nav-item" aria-current="page">Contact US</a>
+                    <?php endif; ?>
                 </div>
 
                 <div class="nav-actions">
-                    <div id="auth-buttons">
-                        <a href="index.php" class="btn-login" onclick="login(); return false;">Login</a>
-                        <a href="index.php" class="btn-start" onclick="register(); return false;">Start investing</a>
-                    </div>
+                    <button type="button" class="btn-start" onclick="history.back();">Back</button>
                     <button class="hamburger" type="button" onclick="toggleMenu()" aria-expanded="false" aria-controls="nav-links" aria-label="Open navigation menu">
                         <span></span>
                         <span></span>

@@ -25,29 +25,14 @@ if (session_status() === PHP_SESSION_NONE) {
         }
     }
 
-    $requestUri = (string) ($_SERVER['REQUEST_URI'] ?? '');
-    $scriptName = (string) ($_SERVER['SCRIPT_NAME'] ?? '');
-    $isAdminRequest = str_contains($requestUri, '/admin/') || str_contains($scriptName, '/admin/');
-
-    if ($isAdminRequest) {
-        session_name('ADMINSESSID');
-        session_set_cookie_params([
-            'lifetime' => 0,
-            'path' => '/admin',
-            'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
-    } else {
-        session_name('USERSESSID');
-        session_set_cookie_params([
-            'lifetime' => 0,
-            'path' => '/',
-            'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
-    }
+    session_name('USERSESSID');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
 
     session_start();
 }
@@ -192,74 +177,6 @@ function getSubscriptionPlans(): array
 function isUserLoggedIn(): bool
 {
     return !empty($_SESSION['user_id']);
-}
-
-function isAdminAuthenticated(): bool
-{
-    return !empty($_SESSION['admin_id']);
-}
-
-function isAdminPanelAuthenticated(): bool
-{
-    return isAdminAuthenticated();
-}
-
-function getCurrentAdminId(): ?int
-{
-    return isset($_SESSION['admin_id']) ? (int) $_SESSION['admin_id'] : null;
-}
-
-function getCurrentAdminName(): string
-{
-    return $_SESSION['admin_username'] ?? 'Admin';
-}
-
-function authenticateAdminPanel(string $username, string $password): bool
-{
-    $expectedUsername = strtolower(trim((string) ADMIN_PANEL_USERNAME));
-    $submittedUsername = strtolower(trim($username));
-
-    if (!hash_equals($expectedUsername, $submittedUsername)) {
-        return false;
-    }
-
-    return hash_equals((string) ADMIN_PANEL_PASSWORD, $password);
-}
-
-function setAdminAuthenticated(int $adminId, string $username): void
-{
-    session_regenerate_id(true);
-    $_SESSION['admin_id'] = $adminId;
-    $_SESSION['admin_username'] = normalizeText($username);
-}
-
-function getAdminEmails(): array
-{    $raw = getenv('ADMIN_EMAILS');
-    if ($raw === false || trim($raw) === '') {
-        return ['admin@terrainvest.local', 'terrainverst@gmail.com'];
-    }
-
-    $emails = array_filter(array_map(static fn ($email): string => strtolower(trim((string) $email)), explode(',', $raw)), static fn ($email): bool => $email !== '');
-
-    return array_values(array_unique($emails));
-}
-
-function isAdminUser(): bool
-{
-    return false;
-}
-
-function canAccessAdminPanel(): bool
-{
-    return isAdminPanelAuthenticated();
-}
-
-function requireAdmin(string $redirect = 'login.php'): void
-{
-    if (!canAccessAdminPanel()) {
-        setFlash('error', 'Please log in as admin to continue.');
-        redirectTo($redirect);
-    }
 }
 
 function isJsonRequest(): bool
@@ -1252,13 +1169,7 @@ function getUserConversations(int $userId): array
     return [];
 }
 
-function getAdminConversations(int $adminId = ADMIN_PANEL_USER_ID): array
-{
-    return [];
-}
-
 function updateConversationStatus(int $conversationId, string $status): bool
 {
     return false;
 }
-?>

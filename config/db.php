@@ -39,4 +39,3 @@ function closeDBConnection(mysqli $conn): void
 {
     $conn->close();
 }
-?>

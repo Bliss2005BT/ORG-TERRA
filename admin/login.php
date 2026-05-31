@@ -51,11 +51,11 @@ $pageTitle = 'Admin Login';
             <form method="post" class="admin-login-form" autocomplete="off">
                 <div class="admin-login-field">
                     <label for="admin-username">Admin Email</label>
-                    <input id="admin-username" type="email" name="admin_username" placeholder="admin@example.com" autocomplete="username" required autofocus>
+                    <input id="admin-username" type="email" name="admin_username" placeholder="terrainverst@gmail.com" autocomplete="username" required autofocus>
                 </div>
                 <div class="admin-login-field">
                     <label for="admin-password">Password</label>
-                    <input id="admin-password" type="password" name="admin_password" placeholder="Enter password" autocomplete="current-password" required>
+                    <input id="admin-password" type="password" name="admin_password" placeholder="Enter admin password" autocomplete="current-password" required>
                 </div>
                 <button type="submit">Sign in to Dashboard</button>
             </form>

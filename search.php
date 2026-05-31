@@ -227,12 +227,14 @@ $savedListingIds = getSavedListingIdsForUser(getCurrentUserId());
               <?php endif; ?>
               <button
                 type="button"
-                class="btn-outline btn-save-property"
+                class="btn-outline btn-save-property btn-wishlist-icon <?php echo in_array((int) $listing['id'], $savedListingIds, true) ? 'is-saved' : ''; ?>"
                 data-save-property
                 data-listing-id="<?php echo (int) $listing['id']; ?>"
                 data-action="<?php echo in_array((int) $listing['id'], $savedListingIds, true) ? 'unsave' : 'save'; ?>"
+                aria-label="<?php echo in_array((int) $listing['id'], $savedListingIds, true) ? 'Remove from Wishlist' : 'Save to Wishlist'; ?>"
+                title="<?php echo in_array((int) $listing['id'], $savedListingIds, true) ? 'Remove from Wishlist' : 'Save to Wishlist'; ?>"
               >
-                <?php echo in_array((int) $listing['id'], $savedListingIds, true) ? 'Remove from Wishlist' : 'Save to Wishlist'; ?>
+                <i class="<?php echo in_array((int) $listing['id'], $savedListingIds, true) ? 'fa-solid' : 'fa-regular'; ?> fa-heart" aria-hidden="true"></i>
               </button>
               <a class="listing-view-btn" href="pages/view-listing.php?id=<?php echo (int) $listing['id']; ?>">View Details</a>
               <a class="listing-view-btn contact-seller-btn" href="<?php echo esc($contactSellerUrl); ?>">Contact Seller</a>

@@ -44,12 +44,14 @@ $savedProperties = getSavedProperties(getCurrentUserId());
                                 <a class="listing-view-btn contact-seller-btn" href="<?php echo esc($contactSellerUrl); ?>">Contact Seller</a>
                                 <button
                                     type="button"
-                                    class="btn-outline btn-save-property"
+                                    class="btn-outline btn-save-property btn-wishlist-icon is-saved"
                                     data-save-property
                                     data-listing-id="<?php echo (int) $listing['id']; ?>"
                                     data-action="unsave"
+                                    aria-label="Remove from Wishlist"
+                                    title="Remove from Wishlist"
                                 >
-                                    Remove from Wishlist
+                                    <i class="fa-solid fa-heart" aria-hidden="true"></i>
                                 </button>
                             </div>
                         </div>

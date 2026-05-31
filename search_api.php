@@ -133,6 +133,7 @@ try {
 
     $stmt->execute();
     $listings = [];
+    $savedListingIds = getSavedListingIdsForUser(getCurrentUserId());
 
     foreach (fetchStatementRows($stmt) as $row) {
         $images = json_decode($row['images'] ?? '[]', true);
@@ -145,6 +146,7 @@ try {
         $row['badge_label'] = getPlanBadgeLabel($row['subscription_type']);
         $row['listing_expiry_date'] = getListingExpiryDate($row['created_at'], $row['subscription_type']);
         $row['image'] = $images[0] ?? '';
+        $row['is_saved'] = in_array((int) $row['id'], $savedListingIds, true);
         unset($row['images']);
         $listings[] = $row;
     }

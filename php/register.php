@@ -31,6 +31,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     redirectTo('../index.php');
 }
 
+requireValidCsrfToken($isJsonRequest);
+
 $name = normalizeText(requestString($_POST, 'name'));
 $email = strtolower(trim(requestString($_POST, 'email')));
 $password = requestString($_POST, 'password');

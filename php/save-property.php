@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/bootstrap.php';
 requireLogin();
+requireValidCsrfToken(true);
 
 $listingId = (int) requestString($_POST, 'listing_id');
 $action = trim((string) requestString($_POST, 'action'));

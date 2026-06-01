@@ -47,6 +47,7 @@ $pageTitle = 'Conversation';
             </div>
 
             <form id="chatbox-form" class="chatbox-form" data-conversation-id="<?php echo (int) $conversationId; ?>" data-endpoint="send_message.php" action="javascript:void(0);">
+                <?php echo csrfInput(); ?>
                 <textarea id="chatbox-input" class="chatbox-input" name="message" rows="4" placeholder="Type your message..." required></textarea>
                 <button type="submit" class="btn-dark">Send Message</button>
             </form>

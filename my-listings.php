@@ -7,6 +7,7 @@ requireLogin('index.php');
 $userId = (int) getCurrentUserId();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && requestString($_POST, 'action') === 'delete_listing') {
+    requireValidCsrfToken();
     $listingId = (int) requestString($_POST, 'listing_id');
 
     if ($listingId > 0 && deleteListingForUser($listingId, $userId)) {
@@ -26,6 +27,7 @@ $listings = getListingsForUser($userId);
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <?php echo csrfMetaTag(); ?>
   <title>My Listings | <?php echo esc(APP_NAME); ?></title>
   <link rel="icon" type="image/png" href="assets/web icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -98,6 +100,7 @@ $listings = getListingsForUser($userId);
                 <div class="listing-actions">
                   <a class="listing-view-btn" href="pages/view-listing.php?id=<?php echo (int) $listing['id']; ?>">View Details</a>
                   <form method="post" class="inline-action-form" onsubmit="return confirm('Delete this listing?');">
+                    <?php echo csrfInput(); ?>
                     <input type="hidden" name="action" value="delete_listing">
                     <input type="hidden" name="listing_id" value="<?php echo (int) $listing['id']; ?>">
                     <button type="submit" class="listing-action-icon" aria-label="Delete listing" title="Delete listing">

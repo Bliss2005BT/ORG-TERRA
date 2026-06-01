@@ -122,6 +122,7 @@ function renderServiceIcon(string $icon): string
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php echo csrfMetaTag(); ?>
     <title>Our Services | Terra Invest &amp; Co.</title>
     <meta name="description" content="Explore Terra Invest services for land buying, selling, verification, insights, and direct seller contact.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -339,6 +340,7 @@ function renderServiceIcon(string $icon): string
 
                 <div id="login-tab" class="tab-content active">
                     <form action="php/login.php" method="POST" class="auth-form" id="login-form" data-auth-form="login" novalidate>
+                        <?php echo csrfInput(); ?>
                         <div class="auth-status" data-form-status aria-live="polite" hidden></div>
                         <div class="form-group">
                             <input id="login-email" type="email" name="email" placeholder="Email ID" autocomplete="email" aria-label="Email ID">
@@ -363,6 +365,7 @@ function renderServiceIcon(string $icon): string
 
                 <div id="register-tab" class="tab-content">
                     <form action="php/register.php" method="POST" class="auth-form" id="register-form" data-auth-form="register" novalidate>
+                        <?php echo csrfInput(); ?>
                         <div class="auth-status" data-form-status aria-live="polite" hidden></div>
                         <div class="form-group">
                             <input id="register-name" type="text" name="name" placeholder="Full Name" autocomplete="name" aria-label="Full Name">

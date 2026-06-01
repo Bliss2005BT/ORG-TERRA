@@ -10,14 +10,14 @@
             this.form = document.querySelector(formSelector);
             this.messagesContainer = document.querySelector(messagesSelector);
             this.isAdmin = isAdmin;
-            this.conversationId = parseInt(this.form.dataset.conversationId || '0', 10) || 0;
 
-            if (!this.form) {
+            if (!this.form || !this.messagesContainer) {
                 return;
             }
 
+            this.conversationId = parseInt(this.form.dataset.conversationId || '0', 10) || 0;
             this.sendEndpoint = this.form.dataset.sendEndpoint || this.form.dataset.endpoint || (this.isAdmin ? 'messages/send_message.php' : 'send_message.php');
-            this.fetchEndpoint = this.form.dataset.fetchEndpoint || this.form.dataset.fetchEndpoint || (this.isAdmin ? 'messages/fetch_messages.php' : 'fetch_messages.php');
+            this.fetchEndpoint = this.form.dataset.fetchEndpoint || (this.isAdmin ? 'messages/fetch_messages.php' : 'fetch_messages.php');
             this.init();
         }
 
@@ -49,12 +49,14 @@
             if (listingId) {
                 formData.append('listing_id', listingId);
             }
+            formData.append('csrf_token', this.getCsrfToken());
 
             fetch(this.sendEndpoint, {
                 method: 'POST',
                 body: formData,
                 headers: {
                     'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-Token': this.getCsrfToken(),
                 },
             })
                 .then((response) => response.json())
@@ -67,6 +69,16 @@
                     }
                 })
                 .catch((error) => console.error('Error sending message:', error));
+        }
+
+        getCsrfToken() {
+            const field = this.form ? this.form.querySelector('[name="csrf_token"]') : null;
+            if (field && field.value) {
+                return field.value;
+            }
+
+            const meta = document.querySelector('meta[name="csrf-token"]');
+            return meta ? meta.getAttribute('content') || '' : '';
         }
 
         loadMessages() {

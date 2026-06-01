@@ -9,6 +9,9 @@ if (isAdminLoggedIn()) {
 
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!isValidCsrfToken()) {
+        $error = 'Your session expired. Please refresh and try again.';
+    } else {
     $email = strtolower(trim(requestString($_POST, 'email')));
     $password = requestString($_POST, 'password');
 
@@ -31,12 +34,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         error_log('Admin login failed: ' . $exception->getMessage());
         $error = 'Unable to sign in right now. Confirm the SQL setup has been imported.';
     }
+    }
 }
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <?php echo csrfMetaTag(); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Login | Terra Invest Co.</title>
     <link rel="stylesheet" href="../assets/css/app.css">
@@ -49,6 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <h1>Sign in to manage properties, inquiries, users, and conversations.</h1>
             <?php if ($error !== ''): ?><div class="admin-login-error"><?php echo esc($error); ?></div><?php endif; ?>
             <form method="post" class="admin-login-form">
+                <?php echo csrfInput(); ?>
                 <div class="admin-login-field"><label for="email">Email</label><input id="email" type="email" name="email" required></div>
                 <div class="admin-login-field"><label for="password">Password</label><input id="password" type="password" name="password" required></div>
                 <button type="submit">Open Admin Dashboard</button>

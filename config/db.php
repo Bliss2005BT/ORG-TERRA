@@ -6,19 +6,19 @@ ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 
 if (!defined('DB_HOST')) {
-    define('DB_HOST', 'localhost');
+    define('DB_HOST', (string) (getenv('DB_HOST') ?: 'localhost'));
 }
 
 if (!defined('DB_USER')) {
-    define('DB_USER', 'root');
+    define('DB_USER', (string) (getenv('DB_USER') ?: 'root'));
 }
 
 if (!defined('DB_PASS')) {
-    define('DB_PASS', '');
+    define('DB_PASS', (string) (getenv('DB_PASS') ?: ''));
 }
 
 if (!defined('DB_NAME')) {
-    define('DB_NAME', 'terra_invest');
+    define('DB_NAME', (string) (getenv('DB_NAME') ?: 'terra_invest'));
 }
 
 function getDBConnection(): mysqli

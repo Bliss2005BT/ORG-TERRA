@@ -66,36 +66,79 @@ function getContactListingContext(int $propertyId): ?array
     return $listing;
 }
 
-function getContactInquiryColumns(mysqli $conn, ?array &$debugItems = null): array
+function quoteContactIdentifier(string $identifier): string
 {
-    $tablesResult = $conn->query("SHOW TABLES LIKE 'contact_inquiry'");
-    $tableExists = $tablesResult instanceof mysqli_result && $tablesResult->num_rows > 0;
-    if ($tablesResult instanceof mysqli_result) {
-        $tablesResult->free();
+    return '`' . str_replace('`', '``', $identifier) . '`';
+}
+
+function resolveContactInquiryTable(mysqli $conn, ?array &$debugItems = null): string
+{
+    $candidates = ['contact_inquiries', 'contact_inquiry'];
+
+    foreach ($candidates as $candidate) {
+        $result = $conn->query("SHOW TABLES LIKE '" . $conn->real_escape_string($candidate) . "'");
+        $exists = $result instanceof mysqli_result && $result->num_rows > 0;
+        if ($result instanceof mysqli_result) {
+            $result->free();
+        }
+
+        if ($debugItems !== null) {
+            addContactDebug($debugItems, $candidate . ' table exists', $exists ? 'yes' : 'no');
+        }
+
+        if ($exists) {
+            return $candidate;
+        }
     }
 
     if ($debugItems !== null) {
-        addContactDebug($debugItems, 'contact_inquiry table exists', $tableExists ? 'yes' : 'no');
-    }
-
-    if (!$tableExists) {
-        if ($debugItems !== null) {
-            $similarTables = [];
-            $similarResult = $conn->query("SHOW TABLES LIKE '%contact%'");
-            if ($similarResult instanceof mysqli_result) {
-                while ($row = $similarResult->fetch_array(MYSQLI_NUM)) {
-                    $similarTables[] = (string) ($row[0] ?? '');
-                }
-                $similarResult->free();
+        $similarTables = [];
+        $similarResult = $conn->query("SHOW TABLES LIKE '%contact%'");
+        if ($similarResult instanceof mysqli_result) {
+            while ($row = $similarResult->fetch_array(MYSQLI_NUM)) {
+                $similarTables[] = (string) ($row[0] ?? '');
             }
-
-            addContactDebug($debugItems, 'similar contact tables found', $similarTables);
+            $similarResult->free();
         }
 
-        throw new RuntimeException('The required contact_inquiry table was not found. Check the exact table name in MySQL.');
+        addContactDebug($debugItems, 'similar contact tables found', $similarTables);
     }
 
-    $result = $conn->query('SHOW COLUMNS FROM contact_inquiry');
+    $createTableSql = <<<SQL
+CREATE TABLE IF NOT EXISTS contact_inquiries (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    phone VARCHAR(20),
+    subject VARCHAR(255),
+    message LONGTEXT NOT NULL,
+    property_id INT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_email (email),
+    INDEX idx_created_at (created_at),
+    INDEX idx_property_id (property_id)
+)
+SQL;
+
+    if ($conn->query($createTableSql)) {
+        if ($debugItems !== null) {
+            addContactDebug($debugItems, 'contact_inquiries table', 'auto-created successfully');
+        }
+        return 'contact_inquiries';
+    } else {
+        error_log('Failed to auto-create contact_inquiries table: ' . $conn->error);
+        if ($debugItems !== null) {
+            addContactDebug($debugItems, 'contact_inquiries table creation', 'FAILED: ' . $conn->error);
+        }
+        throw new RuntimeException('Could not find or create contact inquiry table: ' . $conn->error);
+    }
+}
+
+function getContactInquiryColumns(mysqli $conn, ?array &$debugItems = null, ?string &$tableName = null): array
+{
+    $tableName = resolveContactInquiryTable($conn, $debugItems);
+    $result = $conn->query('SHOW COLUMNS FROM ' . quoteContactIdentifier($tableName));
     $columns = [];
     while ($row = $result->fetch_assoc()) {
         $field = (string) ($row['Field'] ?? '');
@@ -113,7 +156,7 @@ function getContactInquiryColumns(mysqli $conn, ?array &$debugItems = null): arr
     $result->free();
 
     if ($debugItems !== null) {
-        addContactDebug($debugItems, 'contact_inquiry columns', $columns);
+        addContactDebug($debugItems, $tableName . ' columns', $columns);
     }
 
     return $columns;
@@ -147,17 +190,19 @@ function storeContactInquiry(mysqli $conn, array $formValues, array &$debugItems
         'database' => DB_NAME,
     ]);
 
-    $columns = getContactInquiryColumns($conn, $debugItems);
+    $tableName = '';
+    $columns = getContactInquiryColumns($conn, $debugItems, $tableName);
     $insertValues = [];
 
     $propertyIdColumn = pickContactInquiryColumn($columns, ['property_id', 'listing_id']);
     $nameColumn = pickContactInquiryColumn($columns, ['full_name', 'customer_name', 'name', 'user_name']);
     $emailColumn = pickContactInquiryColumn($columns, ['email', 'customer_email']);
     $phoneColumn = pickContactInquiryColumn($columns, ['phone', 'customer_phone', 'mobile']);
+    $subjectColumn = pickContactInquiryColumn($columns, ['subject']);
+    $inquiryTypeColumn = pickContactInquiryColumn($columns, ['inquiry_type', 'type']);
     $messageColumn = pickContactInquiryColumn($columns, ['message', 'inquiry_message', 'comments']);
 
     foreach ([
-        'property_id' => $propertyIdColumn,
         'customer name' => $nameColumn,
         'customer email' => $emailColumn,
         'customer phone' => $phoneColumn,
@@ -175,8 +220,8 @@ function storeContactInquiry(mysqli $conn, array $formValues, array &$debugItems
     addContactInquiryValue($insertValues, $nameColumn, $formValues['fullName']);
     addContactInquiryValue($insertValues, $emailColumn, $formValues['email']);
     addContactInquiryValue($insertValues, $phoneColumn, $formValues['phone']);
-    addContactInquiryValue($insertValues, pickContactInquiryColumn($columns, ['subject']), $formValues['subject']);
-    addContactInquiryValue($insertValues, pickContactInquiryColumn($columns, ['inquiry_type', 'type']), $formValues['inquiryType']);
+    addContactInquiryValue($insertValues, $subjectColumn, $formValues['subject']);
+    addContactInquiryValue($insertValues, $inquiryTypeColumn, $formValues['inquiryType']);
     addContactInquiryValue($insertValues, $messageColumn, $formValues['message']);
 
     $insertColumns = array_keys($insertValues);
@@ -185,12 +230,12 @@ function storeContactInquiry(mysqli $conn, array $formValues, array &$debugItems
     $values = array_values($insertValues);
 
     if (isset($columns['created_at'])) {
-        $insertColumns[] = $columns['created_at'];
+        $insertColumns[] = (string) $columns['created_at']['name'];
         $placeholders[] = 'CURRENT_TIMESTAMP';
     }
 
-    $quotedColumns = array_map(static fn (string $column): string => '`' . str_replace('`', '``', $column) . '`', $insertColumns);
-    $sql = 'INSERT INTO `contact_inquiry` (' . implode(', ', $quotedColumns) . ') VALUES (' . implode(', ', $placeholders) . ')';
+    $quotedColumns = array_map(static fn (string $column): string => quoteContactIdentifier($column), $insertColumns);
+    $sql = 'INSERT INTO ' . quoteContactIdentifier($tableName) . ' (' . implode(', ', $quotedColumns) . ') VALUES (' . implode(', ', $placeholders) . ')';
     addContactDebug($debugItems, 'final INSERT SQL', $sql);
     addContactDebug($debugItems, 'prepared statement bind types', $types);
     addContactDebug($debugItems, 'prepared statement values', $values);
@@ -308,7 +353,7 @@ if ($formValues['property_title'] !== '') {
 
 $formAlertType = '';
 $formAlertMessage = '';
-$isContactDebug = requestString($_GET, 'debug') === '1' || requestString($_POST, 'contact_debug') === '1';
+$isContactDebug = CONTACT_DEBUG_ENABLED && (requestString($_GET, 'debug') === '1' || requestString($_POST, 'contact_debug') === '1');
 $contactDebugItems = [];
 
 if ($isContactDebug) {
@@ -318,6 +363,8 @@ if ($isContactDebug) {
 }
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    requireValidCsrfToken();
+
     foreach ($formValues as $key => $value) {
         $formValues[$key] = trim(requestString($_POST, $key));
     }
@@ -401,6 +448,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 closeDBConnection($conn);
             }
 
+            error_log(
+                'Contact inquiry failed: ' . get_class($throwable)
+                . ' code=' . (string) $throwable->getCode()
+                . ' message=' . $throwable->getMessage()
+                . ' at ' . $throwable->getFile() . ':' . (string) $throwable->getLine()
+            );
+
             if ($isContactDebug) {
                 addContactDebug($contactDebugItems, 'PHP/SQL exception', [
                     'type' => get_class($throwable),
@@ -454,6 +508,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <?php echo csrfMetaTag(); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Contact Us | Terra Invest &amp; Co.</title>
     <meta name="description" content="Get in touch with Terra Invest &amp; Co. for land buying, selling, verification, investment, and legal inquiries.">
@@ -1304,6 +1359,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     <?php endif; ?>
 
                     <form id="contact-form" class="contact-form" method="post" action="contact.php" novalidate>
+                        <?php echo csrfInput(); ?>
                         <?php if ($isContactDebug): ?>
                             <input type="hidden" name="contact_debug" value="1">
                         <?php endif; ?>

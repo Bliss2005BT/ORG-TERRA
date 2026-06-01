@@ -20,6 +20,11 @@
         return root + '/php/save-property.php';
     }
 
+    function getCsrfToken() {
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        return meta ? meta.getAttribute('content') || '' : '';
+    }
+
     function initInquiryForm() {
         const form = document.querySelector('.inquiry-form');
         if (!form) return;
@@ -50,40 +55,39 @@
     }
 
     function initSaveProperty() {
-        const saveButtons = document.querySelectorAll('[data-save-property]');
-        if (!saveButtons.length) {
-            return;
-        }
-
         const endpoint = getSavePropertyEndpoint();
 
-        saveButtons.forEach((button) => {
-            button.addEventListener('click', function (e) {
-                e.preventDefault();
-                e.stopPropagation();
+        document.addEventListener('click', function (e) {
+            const button = e.target.closest('[data-save-property]');
+            if (!button) {
+                return;
+            }
 
-                const listingId = this.dataset.listingId;
-                const action = this.dataset.action || 'save';
-                const body = new URLSearchParams({ listing_id: listingId, action });
+            e.preventDefault();
+            e.stopPropagation();
 
-                fetch(endpoint, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
-                    },
-                    body: body.toString(),
+            const listingId = button.dataset.listingId;
+            const action = button.dataset.action || 'save';
+            const body = new URLSearchParams({ listing_id: listingId, action, csrf_token: getCsrfToken() });
+
+            fetch(endpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-CSRF-Token': getCsrfToken(),
+                },
+                body: body.toString(),
+            })
+                .then((response) => response.json())
+                .then((data) => {
+                    if (!data || !data.success) {
+                        console.error('Unable to save property:', data && data.message);
+                        return;
+                    }
+
+                    updateSaveButton(button, action === 'save');
                 })
-                    .then((response) => response.json())
-                    .then((data) => {
-                        if (!data || !data.success) {
-                            console.error('Unable to save property:', data && data.message);
-                            return;
-                        }
-
-                        updateSaveButton(this, action === 'save');
-                    })
-                    .catch((error) => console.error('Error:', error));
-            });
+                .catch((error) => console.error('Error:', error));
         });
     }
 

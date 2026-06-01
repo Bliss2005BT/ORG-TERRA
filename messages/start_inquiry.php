@@ -8,6 +8,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     redirectTo('../search.php');
 }
 
+requireValidCsrfToken();
+
 $listingId = (int) requestString($_POST, 'listing_id');
 $message = normalizeText(requestString($_POST, 'message'));
 

@@ -19,6 +19,8 @@ $plans = getSubscriptionPlans();
 $activeSubscription = getActiveSubscription();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    requireValidCsrfToken();
+
     $planType = normalizePlanType(requestString($_POST, 'plan_type'));
     $plan = getPlanConfig($planType);
 
@@ -28,8 +30,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $userId = getCurrentUserId();
-    $planName = $plan['name'];
     $conn = getDBConnection();
+    ensureSubscriptionsTable($conn);
     $stmt = $conn->prepare(
         'INSERT INTO subscriptions
         (user_id, plan_type, created_at)
@@ -38,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $stmt->bind_param(
         'is',
         $userId,
-        $planName
+        $planType
     );
 
     if ($stmt->execute()) {
@@ -128,6 +130,7 @@ require_once __DIR__ . '/../includes/header.php';
                     </div>
 
                     <form method="post">
+                        <?php echo csrfInput(); ?>
                         <input type="hidden" name="plan_type" value="<?php echo esc($key); ?>">
                         <button type="submit" class="btn-dark plan-cta">Choose Plan</button>
                     </form>

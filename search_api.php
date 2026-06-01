@@ -2,7 +2,8 @@
 declare(strict_types=1);
 
 error_reporting(E_ALL);
-ini_set('display_errors', '1');
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
 
 require_once __DIR__ . '/includes/bootstrap.php';
 
@@ -169,9 +170,9 @@ try {
         closeDBConnection($conn);
     }
 
+    error_log('Search API failed: ' . $exception->getMessage());
     sendJson([
         'success' => false,
         'message' => 'Unable to load listings right now.',
-        'error' => $exception->getMessage(),
     ], 500);
 }

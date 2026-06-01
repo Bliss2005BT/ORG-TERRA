@@ -266,11 +266,6 @@ require_once __DIR__ . '/../includes/header.php';
 
             <section class="contact-button-row contact-button-row-bottom property-action-row">
                 <a href="../search.php" class="btn-outline">Back to Search</a>
-                <form method="post" action="../messages/start_inquiry.php" class="inline-start-inquiry-form">
-                    <?php echo csrfInput(); ?>
-                    <input type="hidden" name="listing_id" value="<?php echo (int) $listingId; ?>">
-                    <button type="submit" class="btn-dark">Start Conversation</button>
-                </form>
                 <a class="btn-outline contact-seller-btn" href="<?php echo esc($contactSellerUrl); ?>">Contact Seller</a>
             </section>
         </section>

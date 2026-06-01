@@ -39,8 +39,7 @@ require_once __DIR__ . '/_header.php';
                 </tbody></table></div>
             </article>
             <article class="admin-card">
-                <div class="admin-card-heading"><div><p class="admin-section-kicker">Inquiry Management</p><h2>Active Conversations</h2></div><a href="conversations.php">Open center</a></div>
-                <div class="admin-activity-list"><?php foreach (array_slice($conversations, 0, 5) as $conversation): ?><a class="admin-conversation-item" href="conversations.php?conversation_id=<?php echo (int) $conversation['id']; ?>"><span class="admin-user-avatar"><?php echo esc(strtoupper(substr((string) $conversation['user_name'], 0, 1))); ?></span><span><strong><?php echo esc($conversation['user_name']); ?></strong><small><?php echo esc($conversation['property_title']); ?></small><em><?php echo esc(textExcerpt((string) $conversation['last_message'], 90)); ?></em></span><b><?php echo (int) $conversation['unread_count']; ?></b><time><?php echo esc(formatDisplayDate((string) $conversation['last_message_at'], 'd M Y H:i')); ?></time></a><?php endforeach; ?><?php if (!$conversations): ?><p class="admin-muted">No conversations yet.</p><?php endif; ?></div>
+                <div class="admin-card-heading"><div><p class="admin-section-kicker">Inquiry Management</p><h2>Manage inquiries from one place.</h2></div><a href="inquiries.php">Open center</a></div>
             </article>
         </div>
         <aside class="admin-dashboard-right">

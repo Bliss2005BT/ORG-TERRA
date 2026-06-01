@@ -8,59 +8,235 @@ if (isAdminLoggedIn()) {
 }
 
 $error = '';
+$adminEmail = 'admin@terrainvest.local';
+$adminPassword = 'TerraAdmin@123';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!isValidCsrfToken()) {
-        $error = 'Your session expired. Please refresh and try again.';
-    } else {
     $email = strtolower(trim(requestString($_POST, 'email')));
     $password = requestString($_POST, 'password');
 
-    try {
-        $conn = getDBConnection();
-        ensureAdminTables($conn);
-        $stmt = $conn->prepare('SELECT admin_id, name, email, password FROM admins WHERE email = ? LIMIT 1');
-        $stmt->bind_param('s', $email);
-        $stmt->execute();
-        $admin = fetchStatementRow($stmt);
-        $stmt->close();
-        closeDBConnection($conn);
+    if ($email === $adminEmail && $password === $adminPassword) {
+        setAuthenticatedAdmin([
+            'admin_id' => 1,
+            'name' => 'Administrator',
+            'email' => $adminEmail,
+        ]);
+        redirectTo('dashboard.php');
+    }
 
-        if ($admin && password_verify($password, (string) $admin['password'])) {
-            setAuthenticatedAdmin($admin);
-            redirectTo('dashboard.php');
-        }
-        $error = 'Invalid admin email or password.';
-    } catch (Throwable $exception) {
-        error_log('Admin login failed: ' . $exception->getMessage());
-        $error = 'Unable to sign in right now. Confirm the SQL setup has been imported.';
-    }
-    }
+    $error = 'Invalid admin email or password.';
 }
+
+$adminPageTitle = 'Admin Login';
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <?php echo csrfMetaTag(); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Login | Terra Invest Co.</title>
+    <title>Admin Login | Terra Invest</title>
+    <link rel="stylesheet" href="../css/style.css">
     <link rel="stylesheet" href="../assets/css/app.css">
+    <style>
+        body {
+            min-height: 100vh;
+            display: grid;
+            place-items: center;
+            background: #f2f0f0;
+            padding: 24px;
+        }
+
+        .admin-login-shell {
+            width: min(460px, 100%);
+            background: #ffffff;
+            border-radius: 28px;
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            box-shadow: 0 28px 60px rgba(15, 23, 42, 0.12);
+            overflow: hidden;
+        }
+
+        .admin-login-panel {
+            padding: 38px 32px;
+            display: grid;
+            gap: 22px;
+        }
+
+        .admin-login-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 800;
+            color: #0f172a;
+            font-size: 1.15rem;
+        }
+
+        .admin-login-brand span {
+            width: 38px;
+            height: 38px;
+            display: grid;
+            place-items: center;
+            border-radius: 14px;
+            background: #0f172a;
+            color: #fff;
+            font-size: 1rem;
+        }
+
+        .admin-login-kicker {
+            margin: 0;
+            color: #0f766e;
+            font-size: 0.78rem;
+            font-weight: 800;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+        }
+
+        .admin-login-panel h1 {
+            margin: 0;
+            font-family: 'Montserrat', sans-serif;
+            font-size: 2rem;
+            color: #0f172a;
+            line-height: 1.05;
+        }
+
+        .admin-login-copy {
+            margin: 0;
+            color: #475569;
+            line-height: 1.7;
+        }
+
+        .admin-login-error {
+            padding: 14px 16px;
+            border-radius: 14px;
+            background: #fee2e2;
+            color: #991b1b;
+            font-weight: 700;
+        }
+
+        .admin-login-form {
+            display: grid;
+            gap: 16px;
+        }
+
+        .admin-login-field {
+            display: grid;
+            gap: 8px;
+        }
+
+        .admin-login-field label {
+            color: #334155;
+            font-weight: 700;
+        }
+
+        .admin-login-field input {
+            width: 100%;
+            min-height: 54px;
+            padding: 0 16px;
+            border: 1px solid rgba(15, 23, 42, 0.12);
+            border-radius: 14px;
+            background: #f8fafc;
+            color: #0f172a;
+            font: inherit;
+        }
+
+        .admin-login-field input:focus {
+            border-color: #0f766e;
+            outline: 3px solid rgba(15, 118, 110, 0.16);
+            background: #fff;
+        }
+
+        .admin-login-form button {
+            min-height: 54px;
+            border: none;
+            border-radius: 14px;
+            background: #0f172a;
+            color: #fff;
+            font: inherit;
+            font-weight: 800;
+            cursor: pointer;
+            transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+            box-shadow: 0 16px 30px rgba(15, 23, 42, 0.16);
+        }
+
+        .admin-login-form button:hover {
+            transform: translateY(-1px);
+            background: #111827;
+            box-shadow: 0 20px 36px rgba(15, 23, 42, 0.22);
+        }
+
+        .admin-login-support {
+            padding-top: 18px;
+            border-top: 1px solid rgba(15, 23, 42, 0.08);
+            color: #64748b;
+            font-size: 0.95rem;
+            font-weight: 700;
+        }
+
+        .admin-creds {
+            font-size: 0.94rem;
+            color: #475569;
+            line-height: 1.65;
+        }
+
+        @media (max-width: 580px) {
+            .admin-login-panel {
+                padding: 28px 20px;
+            }
+
+            .admin-login-panel h1 {
+                font-size: 1.8rem;
+            }
+        }
+    </style>
 </head>
-<body class="admin-login-body">
+<body>
     <main class="admin-login-shell">
         <section class="admin-login-panel">
-            <div class="admin-login-brand"><img src="../assets/logo_black.png" alt="Terra Invest"><span>Terra Invest Co.</span></div>
-            <p class="admin-login-kicker">Admin Environment</p>
-            <h1>Sign in to manage properties, inquiries, users, and conversations.</h1>
-            <?php if ($error !== ''): ?><div class="admin-login-error"><?php echo esc($error); ?></div><?php endif; ?>
-            <form method="post" class="admin-login-form">
-                <?php echo csrfInput(); ?>
-                <div class="admin-login-field"><label for="email">Email</label><input id="email" type="email" name="email" required></div>
-                <div class="admin-login-field"><label for="password">Password</label><input id="password" type="password" name="password" required></div>
-                <button type="submit">Open Admin Dashboard</button>
+            <div class="admin-login-brand">
+                <span>T</span>
+                Terra Invest Admin
+            </div>
+            <p class="admin-login-kicker">Administrator Access</p>
+            <h1>Sign in</h1>
+            <p class="admin-login-copy">Admin credentials are separate from user accounts. Use the fields below to access the admin dashboard.</p>
+
+            <?php if ($error !== ''): ?>
+                <div class="admin-login-error"><?php echo esc($error); ?></div>
+            <?php endif; ?>
+
+            <form class="admin-login-form" method="post" id="admin-login-form" novalidate>
+                <div class="admin-login-field">
+                    <label for="email">Admin Email</label>
+                    <input id="email" name="email" type="email" placeholder="Enter email" required>
+                </div>
+
+                <div class="admin-login-field">
+                    <label for="password">Password</label>
+                    <input id="password" name="password" type="password" placeholder="Enter password" required>
+                </div>
+
+                <button type="submit">Sign in</button>
             </form>
-            <p class="admin-login-support">Create admin accounts from <code>database/terra_invest_schema.sql</code>.</p>
         </section>
     </main>
+
+    <script>
+        document.getElementById('admin-login-form').addEventListener('submit', function (event) {
+            var email = document.getElementById('email').value.trim();
+            var password = document.getElementById('password').value;
+            var emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+            if (!emailPattern.test(email)) {
+                event.preventDefault();
+                alert('Please enter a valid admin email.');
+                return;
+            }
+
+            if (password.length < 8) {
+                event.preventDefault();
+                alert('Password must be at least 8 characters long.');
+            }
+        });
+    </script>
 </body>
 </html>

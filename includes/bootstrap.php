@@ -267,6 +267,9 @@ function setAuthenticatedUser(array $user): void
 
 function getCurrentUserId(): ?int
 {
+    if (isAdminLoggedIn()) {
+        return 1;
+    }
     return isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
 }
 
@@ -420,6 +423,10 @@ function redirectTo(string $path): void
 
 function requireLogin(string $redirectPath = '../index.php'): void
 {
+    if (isAdminLoggedIn()) {
+        return;
+    }
+
     if (!isUserLoggedIn()) {
         setFlash('error', 'Please log in to continue.');
         redirectTo($redirectPath);
@@ -558,6 +565,22 @@ function ensureSubscriptionsTable(mysqli $conn): void
 
 function requireSubscription(): array
 {
+    if (isAdminLoggedIn()) {
+        return [
+            'id' => null,
+            'user_id' => getCurrentUserId(),
+            'plan_type' => 'featured',
+            'plan_name' => 'Admin Access',
+            'badge_label' => 'Admin',
+            'expiry_date' => date('Y-m-d H:i:s', strtotime('+10 years')),
+            'listing_limit' => null,
+            'image_limit' => null,
+            'video_allowed' => true,
+            'youtube_allowed' => true,
+            'subscription_check_disabled' => false,
+        ];
+    }
+
     if (!isSubscriptionCheckEnabled()) {
         /*
          * Subscription check temporarily disabled.
@@ -1440,116 +1463,12 @@ function getConversationByListingForUser(int $listingId, int $userId): ?array
 
 function getOrCreateConversationForUser(int $listingId, int $userId, string $initialMessage = ''): array
 {
-    if (!getListingById($listingId)) {
-        return [];
-    }
-
-    $existing = getConversationByListingForUser($listingId, $userId);
-    if ($existing) {
-        return $existing;
-    }
-
-    $message = normalizeText($initialMessage) !== '' ? normalizeText($initialMessage) : 'I am interested in this property.';
-    $conn = getDBConnection();
-    ensureConversationTables($conn);
-    $conn->begin_transaction();
-
-    try {
-        $status = 'pending';
-        $stmt = $conn->prepare(
-            'INSERT INTO inquiries (user_id, property_id, message, status)
-             VALUES (?, ?, ?, ?)'
-        );
-        $stmt->bind_param('iiss', $userId, $listingId, $message, $status);
-        $stmt->execute();
-        $inquiryId = (int) $stmt->insert_id;
-        $stmt->close();
-
-        $stmt = $conn->prepare(
-            'INSERT INTO conversations (user_id, property_id, inquiry_id, status)
-             VALUES (?, ?, ?, ?)'
-        );
-        $stmt->bind_param('iiis', $userId, $listingId, $inquiryId, $status);
-        $stmt->execute();
-        $conversationId = (int) $stmt->insert_id;
-        $stmt->close();
-
-        $isRead = 0;
-        $senderType = 'user';
-        $stmt = $conn->prepare(
-            'INSERT INTO messages (conversation_id, sender_type, sender_id, message, is_read)
-             VALUES (?, ?, ?, ?, ?)'
-        );
-        $stmt->bind_param('isisi', $conversationId, $senderType, $userId, $message, $isRead);
-        $stmt->execute();
-        $stmt->close();
-
-        $conn->commit();
-    } catch (Throwable $exception) {
-        $conn->rollback();
-        closeDBConnection($conn);
-        throw $exception;
-    }
-
-    closeDBConnection($conn);
-
-    return getConversationById($conversationId) ?? [];
+    return [];
 }
 
 function saveConversationMessage(int $conversationId, string $senderType, int $senderId, string $message): bool
 {
-    $senderType = strtolower(trim($senderType));
-    $message = normalizeText($message);
-    if ($conversationId <= 0 || !in_array($senderType, ['user', 'admin'], true) || $senderId <= 0 || $message === '') {
-        return false;
-    }
-
-    $conn = getDBConnection();
-    ensureConversationTables($conn);
-    $conversationStmt = $conn->prepare('SELECT 1 FROM conversations WHERE conversation_id = ? LIMIT 1');
-    $conversationStmt->bind_param('i', $conversationId);
-    $conversationStmt->execute();
-    $conversationExists = fetchStatementRow($conversationStmt) !== null;
-    $conversationStmt->close();
-    if (!$conversationExists) {
-        closeDBConnection($conn);
-        return false;
-    }
-
-    $isRead = $senderType === 'admin' ? 0 : 0;
-    $conn->begin_transaction();
-
-    try {
-        $stmt = $conn->prepare(
-            'INSERT INTO messages (conversation_id, sender_type, sender_id, message, is_read)
-             VALUES (?, ?, ?, ?, ?)'
-        );
-        $stmt->bind_param('isisi', $conversationId, $senderType, $senderId, $message, $isRead);
-        $success = $stmt->execute();
-        $stmt->close();
-
-        $status = $senderType === 'admin' ? 'active' : 'active';
-        $stmt = $conn->prepare(
-            'UPDATE conversations c
-             LEFT JOIN inquiries i ON i.inquiry_id = c.inquiry_id
-             SET c.status = IF(c.status = "closed", c.status, ?),
-                 i.status = IF(i.status = "closed", i.status, ?),
-                 c.updated_at = CURRENT_TIMESTAMP
-             WHERE c.conversation_id = ?'
-        );
-        $stmt->bind_param('ssi', $status, $status, $conversationId);
-        $stmt->execute();
-        $stmt->close();
-        $conn->commit();
-    } catch (Throwable $exception) {
-        $conn->rollback();
-        closeDBConnection($conn);
-        throw $exception;
-    }
-
-    closeDBConnection($conn);
-
-    return $success;
+    return false;
 }
 
 function getConversationMessages(int $conversationId): array
@@ -1677,7 +1596,9 @@ function ensureAdminTables(mysqli $conn): void
 
 function isAdminLoggedIn(): bool
 {
-    return !empty($_SESSION['admin_id']);
+    return isset($_SESSION['admin_id'], $_SESSION['admin_email'])
+        && (int) $_SESSION['admin_id'] > 0
+        && trim((string) $_SESSION['admin_email']) !== '';
 }
 
 function requireAdminLogin(string $redirectPath = 'login.php'): void
@@ -1691,8 +1612,8 @@ function setAuthenticatedAdmin(array $admin): void
 {
     session_regenerate_id(true);
     unset($_SESSION['csrf_token']);
-    $_SESSION['admin_id'] = (int) ($admin['admin_id'] ?? 0);
-    $_SESSION['admin_name'] = normalizeText((string) ($admin['name'] ?? 'Admin'));
+    $_SESSION['admin_id'] = (int) ($admin['admin_id'] ?? 1);
+    $_SESSION['admin_name'] = normalizeText((string) ($admin['name'] ?? 'Administrator'));
     $_SESSION['admin_email'] = strtolower(trim((string) ($admin['email'] ?? '')));
 }
 
@@ -1874,30 +1795,71 @@ function updateUserAccountStatus(int $userId, string $status): bool
     return $updated;
 }
 
+function getContactInquiryTableName(mysqli $conn): ?string
+{
+    foreach (['contact_inquiries', 'contact_inquiry'] as $candidate) {
+        $result = $conn->query("SHOW TABLES LIKE '" . $conn->real_escape_string($candidate) . "'");
+        if ($result instanceof mysqli_result && $result->num_rows > 0) {
+            $result->free();
+            return $candidate;
+        }
+
+        if ($result instanceof mysqli_result) {
+            $result->free();
+        }
+    }
+
+    return null;
+}
+
 function getAdminInquiryRows(?string $status = null): array
 {
     $conn = getDBConnection();
     ensureConversationTables($conn);
-    $where = '';
-    $types = '';
-    $params = [];
+    $contactTable = getContactInquiryTableName($conn);
+    $statusFilter = null;
     if ($status !== null && $status !== '') {
-        $where = 'WHERE i.status = ?';
-        $params[] = normalizeConversationStatus($status);
-        $types = 's';
+        $statusFilter = normalizeConversationStatus($status);
     }
 
-    $stmt = $conn->prepare(
-        "SELECT i.*, u.name AS user_name, u.email AS user_email, l.title AS property_title, l.location AS property_location
-         FROM inquiries i
-         INNER JOIN users u ON u.id = i.user_id
-         INNER JOIN listings l ON l.id = i.property_id
-         {$where}
-         ORDER BY i.created_at DESC, i.inquiry_id DESC"
-    );
-    if ($types !== '') {
-        $stmt->bind_param($types, ...$params);
+    if ($contactTable === null) {
+        $sql = "SELECT i.inquiry_id, 'internal' AS source, i.user_id, i.property_id, i.message, i.status, i.created_at, u.name AS user_name, u.email AS user_email, l.title AS property_title, l.location AS property_location
+                FROM inquiries i
+                INNER JOIN users u ON u.id = i.user_id
+                INNER JOIN listings l ON l.id = i.property_id";
+        if ($statusFilter !== null) {
+            $sql .= ' WHERE i.status = ?';
+        }
+        $sql .= ' ORDER BY i.created_at DESC, i.inquiry_id DESC';
+    } else {
+        $sql = "SELECT * FROM (
+                SELECT i.inquiry_id, 'internal' AS source, i.user_id, i.property_id, i.message, i.status, i.created_at,
+                       u.name AS user_name, u.email AS user_email, l.title AS property_title, l.location AS property_location
+                FROM inquiries i
+                INNER JOIN users u ON u.id = i.user_id
+                INNER JOIN listings l ON l.id = i.property_id
+                UNION ALL
+                SELECT ci.id AS inquiry_id, 'contact' AS source, NULL AS user_id, ci.property_id, ci.message, 'pending' AS status, ci.created_at,
+                       ci.name AS user_name, ci.email AS user_email, COALESCE(l.title, '') AS property_title, COALESCE(l.location, '') AS property_location
+                FROM {$contactTable} ci
+                LEFT JOIN listings l ON l.id = ci.property_id
+            ) AS combined";
+        if ($statusFilter !== null) {
+            $sql .= ' WHERE status = ?';
+        }
+        $sql .= ' ORDER BY created_at DESC, inquiry_id DESC';
     }
+
+    $stmt = $conn->prepare($sql);
+    if ($stmt === false) {
+        closeDBConnection($conn);
+        return [];
+    }
+
+    if ($statusFilter !== null) {
+        $stmt->bind_param('s', $statusFilter);
+    }
+
     $stmt->execute();
     $rows = fetchStatementRows($stmt);
     $stmt->close();

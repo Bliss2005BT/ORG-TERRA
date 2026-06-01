@@ -134,7 +134,6 @@ $savedListingIds = getSavedListingIdsForUser(getCurrentUserId());
         <div class="user-dropdown" data-user-dropdown>
           <a href="saved-properties.php" class="user-dropdown-link">Saved Properties</a>
           <a href="recently-viewed.php" class="user-dropdown-link">Recently Viewed</a>
-          <a href="messages/inbox.php" class="user-dropdown-link">My Inquiries</a>
           <a href="php/logout.php" class="user-dropdown-link user-dropdown-link-danger">Logout</a>
         </div>
       </div>

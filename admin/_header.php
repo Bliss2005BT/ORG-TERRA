@@ -27,7 +27,6 @@ $adminPageTitle = $adminPageTitle ?? 'Admin';
         <a class="secondary-nav-link" href="dashboard.php">Dashboard</a>
         <a class="secondary-nav-link" href="properties.php">Properties</a>
         <a class="secondary-nav-link" href="inquiries.php">Inquiries</a>
-        <a class="secondary-nav-link" href="conversations.php">Conversations</a>
         <a class="secondary-nav-link" href="users.php">Users</a>
         <a class="secondary-nav-link" href="analytics.php">Reports</a>
         <a class="secondary-nav-link" href="logout.php">Logout</a>

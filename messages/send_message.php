@@ -8,6 +8,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     respondJson(['success' => false, 'message' => 'This request is not allowed.'], 405);
 }
 
+requireValidCsrfToken(true);
+
 $conversationId = (int) requestString($_POST, 'conversation_id');
 $listingId = (int) requestString($_POST, 'listing_id');
 $message = normalizeText(requestString($_POST, 'message'));
@@ -18,7 +20,17 @@ if ($message === '') {
 
 try {
     if ($conversationId <= 0 && $listingId > 0) {
-        $conversation = getOrCreateConversationForUser($listingId, (int) getCurrentUserId(), $message);
+        $conversation = getConversationByListingForUser($listingId, (int) getCurrentUserId());
+        if ($conversation) {
+            saveConversationMessage((int) $conversation['id'], 'user', (int) getCurrentUserId(), $message);
+        } else {
+            $conversation = getOrCreateConversationForUser($listingId, (int) getCurrentUserId(), $message);
+        }
+
+        if (!$conversation) {
+            respondJson(['success' => false, 'message' => 'Listing not found.'], 404);
+        }
+
         respondJson(['success' => true, 'conversation_id' => (int) $conversation['id']]);
     }
 

@@ -11,6 +11,11 @@ if ($file === '' || preg_match('/\.\./', $file)) {
     exit('Invalid file request.');
 }
 
+if (!isStoredListingDocumentFile($file)) {
+    http_response_code(404);
+    exit('Document not found.');
+}
+
 $baseDir = realpath(DOCUMENT_UPLOAD_DIR);
 $fullPath = realpath(DOCUMENT_UPLOAD_DIR . $file);
 if (!$baseDir || !$fullPath || !str_starts_with(str_replace('\\', '/', $fullPath), str_replace('\\', '/', $baseDir)) || !is_file($fullPath)) {

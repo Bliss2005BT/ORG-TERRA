@@ -110,6 +110,17 @@ CREATE TABLE IF NOT EXISTS listing_documents (
     INDEX idx_listing_documents_listing_id (listing_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS subscriptions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    plan_type ENUM('basic','premium','featured') NOT NULL DEFAULT 'basic',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_subscriptions_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    INDEX idx_subscriptions_user_id (user_id),
+    INDEX idx_subscriptions_plan_type (plan_type),
+    INDEX idx_subscriptions_created_at (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS inquiries (
     inquiry_id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
@@ -211,17 +222,20 @@ CREATE TABLE IF NOT EXISTS site_visit_requests (
     INDEX idx_visits_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS contact_inquiry (
+CREATE TABLE IF NOT EXISTS contact_inquiries (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(120) NOT NULL,
-    email VARCHAR(180) NOT NULL,
-    phone VARCHAR(30) NULL,
+    full_name VARCHAR(80) NOT NULL,
+    email VARCHAR(120) NOT NULL,
+    phone VARCHAR(24) NOT NULL,
+    subject VARCHAR(120) NOT NULL,
+    inquiry_type ENUM('Buying','Selling','Verification','Investment','Legal','Other') NOT NULL,
     message TEXT NOT NULL,
     property_id INT NULL,
     property_title VARCHAR(180) NULL,
     property_location VARCHAR(220) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_contact_email (email),
-    INDEX idx_contact_property_id (property_id),
-    INDEX idx_contact_created_at (created_at)
+    INDEX idx_contact_inquiries_email (email),
+    INDEX idx_contact_inquiries_property_id (property_id),
+    INDEX idx_contact_inquiries_inquiry_type (inquiry_type),
+    INDEX idx_contact_inquiries_created_at (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

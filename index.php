@@ -16,6 +16,7 @@ $flash = getFlash();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php echo csrfMetaTag(); ?>
     <title>Terra Invest & Co.</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -192,6 +193,7 @@ $flash = getFlash();
 
                 <div id="login-tab" class="tab-content active">
                     <form action="php/login.php" method="POST" class="auth-form" id="login-form" data-auth-form="login" novalidate>
+                        <?php echo csrfInput(); ?>
                         <div class="auth-status" data-form-status aria-live="polite" hidden></div>
                         <div class="form-group">
                             <input id="login-email" type="email" name="email" placeholder="Email ID" autocomplete="email" aria-label="Email ID">
@@ -216,6 +218,7 @@ $flash = getFlash();
 
                 <div id="register-tab" class="tab-content">
                     <form action="php/register.php" method="POST" class="auth-form" id="register-form" data-auth-form="register" novalidate>
+                        <?php echo csrfInput(); ?>
                         <div class="auth-status" data-form-status aria-live="polite" hidden></div>
                         <div class="form-group">
                             <input id="register-name" type="text" name="name" placeholder="Full Name" autocomplete="name" aria-label="Full Name">

@@ -3,15 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/bootstrap.php';
 requireLogin('index.php');
-$subscriptionCheckEnabled = false;
-$subscription = [
-    'plan_type' => 'featured',
-    'plan_name' => 'Your Plan',
-    'listing_limit' => 0,
-    'image_limit' => 0,
-    'video_allowed' => true,
-    'youtube_allowed' => true,
-];
+$subscriptionCheckEnabled = isSubscriptionCheckEnabled();
+$subscription = requireSubscription();
 $pageTitle = 'Upload Listing';
 $activeListingCount = $subscriptionCheckEnabled ? countActiveListingsForUser((int) getCurrentUserId()) : 0;
 
@@ -30,6 +23,8 @@ $errors = [];
 $uploadedDocumentPaths = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    requireValidCsrfToken();
+
     foreach ($formData as $key => $value) {
         $formData[$key] = normalizeText(requestString($_POST, $key));
     }
@@ -320,6 +315,7 @@ require_once __DIR__ . '/../includes/header.php';
         <?php endif; ?>
 
         <form method="post" enctype="multipart/form-data" class="listing-form">
+            <?php echo csrfInput(); ?>
             <div class="form-grid">
                 <div class="field-group">
                     <label for="title">Land Title</label>

@@ -17,11 +17,19 @@ if (session_status() === PHP_SESSION_NONE) {
     if (!$sessionPathWritable) {
         $fallbackSessionPath = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'terra_invest_sessions';
         if (!is_dir($fallbackSessionPath)) {
-            mkdir($fallbackSessionPath, 0777, true);
+            if (!mkdir($fallbackSessionPath, 0777, true)) {
+                error_log('Failed to create session directory: ' . $fallbackSessionPath);
+            }
         }
 
         if (is_dir($fallbackSessionPath) && is_writable($fallbackSessionPath)) {
             session_save_path($fallbackSessionPath);
+        } else {
+            if (!is_dir($fallbackSessionPath)) {
+                error_log('Session path does not exist and could not be created: ' . $fallbackSessionPath);
+            } elseif (!is_writable($fallbackSessionPath)) {
+                error_log('Session path is not writable: ' . $fallbackSessionPath . ' (permissions issue)');
+            }
         }
     }
 
@@ -196,9 +204,62 @@ function respondJson(array $payload, int $statusCode = 200): void
     exit();
 }
 
+function getCsrfToken(): string
+{
+    if (empty($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+
+    return $_SESSION['csrf_token'];
+}
+
+function csrfInput(): string
+{
+    return '<input type="hidden" name="csrf_token" value="' . htmlspecialchars(getCsrfToken(), ENT_QUOTES, 'UTF-8') . '">';
+}
+
+function csrfMetaTag(): string
+{
+    return '<meta name="csrf-token" content="' . htmlspecialchars(getCsrfToken(), ENT_QUOTES, 'UTF-8') . '">';
+}
+
+function getSubmittedCsrfToken(): string
+{
+    $headerToken = (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+    if ($headerToken !== '') {
+        return $headerToken;
+    }
+
+    return requestString($_POST, 'csrf_token');
+}
+
+function isValidCsrfToken(?string $token = null): bool
+{
+    $sessionToken = (string) ($_SESSION['csrf_token'] ?? '');
+    $token = $token ?? getSubmittedCsrfToken();
+
+    return $sessionToken !== '' && $token !== '' && hash_equals($sessionToken, $token);
+}
+
+function requireValidCsrfToken(bool $jsonResponse = false): void
+{
+    if (isValidCsrfToken()) {
+        return;
+    }
+
+    if ($jsonResponse || isJsonRequest()) {
+        respondJson(['success' => false, 'message' => 'Your session expired. Please refresh and try again.'], 419);
+    }
+
+    setFlash('error', 'Your session expired. Please refresh and try again.');
+    $requestUri = (string) ($_SERVER['REQUEST_URI'] ?? '');
+    redirectTo(str_starts_with($requestUri, '/') ? $requestUri : 'index.php');
+}
+
 function setAuthenticatedUser(array $user): void
 {
     session_regenerate_id(true);
+    unset($_SESSION['csrf_token']);
     $_SESSION['user_id'] = (int) ($user['id'] ?? 0);
     $_SESSION['user_name'] = normalizeText((string) ($user['name'] ?? ''));
     $_SESSION['user_email'] = strtolower(trim((string) ($user['email'] ?? '')));
@@ -363,6 +424,25 @@ function requireLogin(string $redirectPath = '../index.php'): void
         setFlash('error', 'Please log in to continue.');
         redirectTo($redirectPath);
     }
+
+    try {
+        $conn = getDBConnection();
+        $stmt = $conn->prepare('SELECT account_status FROM users WHERE id = ? LIMIT 1');
+        $userId = (int) getCurrentUserId();
+        $stmt->bind_param('i', $userId);
+        $stmt->execute();
+        $row = fetchStatementRow($stmt);
+        $stmt->close();
+        closeDBConnection($conn);
+
+        if (!$row || (string) ($row['account_status'] ?? 'active') !== 'active') {
+            unset($_SESSION['user_id'], $_SESSION['user_name'], $_SESSION['user_email']);
+            setFlash('error', 'Your account is not active. Please contact support.');
+            redirectTo($redirectPath);
+        }
+    } catch (Throwable $exception) {
+        error_log('Account status check failed: ' . $exception->getMessage());
+    }
 }
 
 function esc(?string $value): string
@@ -420,6 +500,7 @@ function getActiveSubscription(?int $userId = null): ?array
     }
 
     $conn = getDBConnection();
+    ensureSubscriptionsTable($conn);
     $subscriptionExpirySql = "DATE_ADD(created_at, INTERVAL " . getListingPlanCaseSql('plan_type') . " DAY)";
     $stmt = $conn->prepare(
         "SELECT id, user_id, plan_type, created_at, {$subscriptionExpirySql} AS expiry_date
@@ -451,6 +532,28 @@ function getActiveSubscription(?int $userId = null): ?array
     }
 
     return $subscription;
+}
+
+function ensureSubscriptionsTable(mysqli $conn): void
+{
+    static $isEnsured = false;
+    if ($isEnsured) {
+        return;
+    }
+
+    $conn->query(
+        'CREATE TABLE IF NOT EXISTS subscriptions (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            plan_type ENUM("basic","premium","featured") NOT NULL DEFAULT "basic",
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_subscriptions_user_id (user_id),
+            INDEX idx_subscriptions_plan_type (plan_type),
+            INDEX idx_subscriptions_created_at (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+
+    $isEnsured = true;
 }
 
 function requireSubscription(): array
@@ -872,6 +975,16 @@ function toggleSavedProperty(int $listingId, bool $save, ?int $userId = null): b
     $conn = getDBConnection();
     ensureSavedPropertiesTable($conn);
 
+    $listingStmt = $conn->prepare('SELECT 1 FROM listings WHERE id = ? LIMIT 1');
+    $listingStmt->bind_param('i', $listingId);
+    $listingStmt->execute();
+    $listingExists = fetchStatementRow($listingStmt) !== null;
+    $listingStmt->close();
+    if (!$listingExists) {
+        closeDBConnection($conn);
+        return false;
+    }
+
     if ($save) {
         $stmt = $conn->prepare(
             'INSERT INTO saved_properties (user_id, listing_id)
@@ -1057,6 +1170,19 @@ function deleteListingForUser(int $listingId, int $userId): bool
         return false;
     }
 
+    $documentPaths = [];
+    $docStmt = $conn->prepare(
+        'SELECT file_path
+         FROM listing_documents
+         WHERE listing_id = ?'
+    );
+    $docStmt->bind_param('i', $listingId);
+    $docStmt->execute();
+    foreach (fetchStatementRows($docStmt) as $doc) {
+        $documentPaths[] = (string) ($doc['file_path'] ?? '');
+    }
+    $docStmt->close();
+
     $deleteStmt = $conn->prepare(
         'DELETE FROM listings
          WHERE id = ?
@@ -1081,17 +1207,9 @@ function deleteListingForUser(int $listingId, int $userId): bool
             deleteStoredAsset($videoPath);
         }
 
-        $docStmt = $conn->prepare(
-            'SELECT file_path
-             FROM listing_documents
-             WHERE listing_id = ?'
-        );
-        $docStmt->bind_param('i', $listingId);
-        $docStmt->execute();
-        foreach (fetchStatementRows($docStmt) as $doc) {
-            deleteStoredAsset((string) ($doc['file_path'] ?? ''));
+        foreach ($documentPaths as $documentPath) {
+            deleteStoredAsset($documentPath);
         }
-        $docStmt->close();
 
         $deleteDocStmt = $conn->prepare('DELETE FROM listing_documents WHERE listing_id = ?');
         $deleteDocStmt->bind_param('i', $listingId);
@@ -1102,6 +1220,31 @@ function deleteListingForUser(int $listingId, int $userId): bool
     closeDBConnection($conn);
 
     return $deleted;
+}
+
+function isStoredListingDocumentFile(string $fileName): bool
+{
+    $fileName = basename($fileName);
+    if ($fileName === '') {
+        return false;
+    }
+
+    $conn = getDBConnection();
+    ensureListingDocumentsTable($conn);
+    $path = ROOT_DOCUMENT_UPLOAD_WEB . $fileName;
+    $stmt = $conn->prepare(
+        'SELECT 1
+         FROM listing_documents
+         WHERE file_path = ?
+         LIMIT 1'
+    );
+    $stmt->bind_param('s', $path);
+    $stmt->execute();
+    $found = fetchStatementRow($stmt) !== null;
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $found;
 }
 
 function getListingById(int $listingId): ?array
@@ -1297,6 +1440,10 @@ function getConversationByListingForUser(int $listingId, int $userId): ?array
 
 function getOrCreateConversationForUser(int $listingId, int $userId, string $initialMessage = ''): array
 {
+    if (!getListingById($listingId)) {
+        return [];
+    }
+
     $existing = getConversationByListingForUser($listingId, $userId);
     if ($existing) {
         return $existing;
@@ -1359,6 +1506,16 @@ function saveConversationMessage(int $conversationId, string $senderType, int $s
 
     $conn = getDBConnection();
     ensureConversationTables($conn);
+    $conversationStmt = $conn->prepare('SELECT 1 FROM conversations WHERE conversation_id = ? LIMIT 1');
+    $conversationStmt->bind_param('i', $conversationId);
+    $conversationStmt->execute();
+    $conversationExists = fetchStatementRow($conversationStmt) !== null;
+    $conversationStmt->close();
+    if (!$conversationExists) {
+        closeDBConnection($conn);
+        return false;
+    }
+
     $isRead = $senderType === 'admin' ? 0 : 0;
     $conn->begin_transaction();
 
@@ -1533,6 +1690,7 @@ function requireAdminLogin(string $redirectPath = 'login.php'): void
 function setAuthenticatedAdmin(array $admin): void
 {
     session_regenerate_id(true);
+    unset($_SESSION['csrf_token']);
     $_SESSION['admin_id'] = (int) ($admin['admin_id'] ?? 0);
     $_SESSION['admin_name'] = normalizeText((string) ($admin['name'] ?? 'Admin'));
     $_SESSION['admin_email'] = strtolower(trim((string) ($admin['email'] ?? '')));
@@ -1552,6 +1710,7 @@ function fetchAdminDashboardStats(): array
 {
     $conn = getDBConnection();
     ensureConversationTables($conn);
+    ensureListingDocumentsTable($conn);
     $stats = [
         'total_properties' => 0,
         'active_properties' => 0,
@@ -1574,9 +1733,16 @@ function fetchAdminDashboardStats(): array
 
     foreach ($queries as $key => $sql) {
         try {
-            $row = $conn->query($sql)->fetch_assoc();
-            $stats[$key] = (int) ($row['total'] ?? 0);
+            $result = $conn->query($sql);
+            if ($result instanceof mysqli_result) {
+                $row = $result->fetch_assoc();
+                $stats[$key] = (int) ($row['total'] ?? 0);
+            } else {
+                error_log('Dashboard stats query failed for ' . $key . ': ' . $conn->error);
+                $stats[$key] = 0;
+            }
         } catch (Throwable $exception) {
+            error_log('Dashboard stats exception for ' . $key . ': ' . $exception->getMessage());
             $stats[$key] = 0;
         }
     }
@@ -1670,7 +1836,7 @@ function getAdminUsers(): array
     ensureRecentlyViewedPropertiesTable($conn);
     ensureConversationTables($conn);
     $result = $conn->query(
-        'SELECT u.id, u.name, u.email, u.created_at,
+        'SELECT u.id, u.name, u.email, u.account_status, u.created_at,
                 COUNT(DISTINCT i.inquiry_id) AS inquiry_count,
                 COUNT(DISTINCT s.id) AS saved_count,
                 COUNT(DISTINCT rv.id) AS recent_count
@@ -1688,6 +1854,24 @@ function getAdminUsers(): array
     closeDBConnection($conn);
 
     return $rows;
+}
+
+function updateUserAccountStatus(int $userId, string $status): bool
+{
+    $status = strtolower(trim($status));
+    if ($userId <= 0 || !in_array($status, ['active', 'suspended'], true)) {
+        return false;
+    }
+
+    $conn = getDBConnection();
+    $stmt = $conn->prepare('UPDATE users SET account_status = ? WHERE id = ? LIMIT 1');
+    $stmt->bind_param('si', $status, $userId);
+    $stmt->execute();
+    $updated = $stmt->affected_rows >= 0;
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $updated;
 }
 
 function getAdminInquiryRows(?string $status = null): array

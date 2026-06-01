@@ -31,6 +31,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     redirectTo('../index.php');
 }
 
+requireValidCsrfToken($isJsonRequest);
+
 $email = strtolower(trim(requestString($_POST, 'email')));
 $password = requestString($_POST, 'password');
 $redirect = trim(requestString($_POST, 'redirect'));
@@ -54,7 +56,7 @@ if ($errors !== []) {
 
 try {
     $conn = getDBConnection();
-    $stmt = $conn->prepare('SELECT id, name, email, password FROM users WHERE email = ? LIMIT 1');
+    $stmt = $conn->prepare('SELECT id, name, email, password, account_status FROM users WHERE email = ? LIMIT 1');
     $stmt->bind_param('s', $email);
     $stmt->execute();
     $user = fetchStatementRow($stmt);
@@ -69,6 +71,12 @@ if (!$user) {
     $respondError('No account found with this email.', [
         'email' => 'No account found with this email.',
     ]);
+}
+
+if (($user['account_status'] ?? 'active') !== 'active') {
+    $respondError('This account is not active. Please contact support.', [
+        'email' => 'This account is not active.',
+    ], 403);
 }
 
 if (!password_verify($password, (string) $user['password'])) {

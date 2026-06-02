@@ -42,7 +42,7 @@ if ($source === 'contact') {
                    ci.subject, ci.message, 'pending' AS status, ci.created_at,
                    COALESCE(l.title, '') AS property_title, COALESCE(l.location, '') AS property_location
             FROM {$contactTable} ci
-            LEFT JOIN listings l ON l.id = ci.property_id
+            LEFT JOIN listings l ON l.id = ci.listing_id
             WHERE ci.id = ?
             LIMIT 1";
 } else {

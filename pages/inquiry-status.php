@@ -126,7 +126,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <textarea id="follow_up_message" name="follow_up_message" rows="6" placeholder="Add any additional details or questions..." style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; font-family: Arial, sans-serif;"></textarea>
             </div>
             <button type="submit" class="btn-primary">Add Follow-up</button>
-            <a href="../pages/view-listing.php?id=<?php echo (int) $inquiry['property_id']; ?>" class="btn-outline" style="margin-left: 10px;">Back to Listing</a>
+            <a href="../pages/view-listing.php?id=<?php echo (int) $inquiry['listing_id']; ?>" class="btn-outline" style="margin-left: 10px;">Back to Listing</a>
         </form>
 
         <div style="margin-top: 30px; padding: 15px; background: #f0f8ff; border-radius: 4px;">

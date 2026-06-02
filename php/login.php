@@ -56,7 +56,7 @@ if ($errors !== []) {
 
 try {
     $conn = getDBConnection();
-    $stmt = $conn->prepare('SELECT id, name, email, password, account_status FROM users WHERE email = ? LIMIT 1');
+    $stmt = $conn->prepare('SELECT id, name, email, password FROM users WHERE email = ? LIMIT 1');
     $stmt->bind_param('s', $email);
     $stmt->execute();
     $user = fetchStatementRow($stmt);

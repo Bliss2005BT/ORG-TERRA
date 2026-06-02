@@ -21,7 +21,7 @@ $status = 'pending';
 
 $conn = getDBConnection();
 $stmt = $conn->prepare(
-    'INSERT INTO inquiries (user_id, property_id, message, status)
+    'INSERT INTO inquiries (user_id, listing_id, message, status)
      VALUES (?, ?, ?, ?)'
 );
 $stmt->bind_param('iiss', $userId, $listingId, $message, $status);

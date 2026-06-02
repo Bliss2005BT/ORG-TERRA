@@ -112,12 +112,12 @@ CREATE TABLE IF NOT EXISTS contact_inquiries (
     phone VARCHAR(20),
     subject VARCHAR(255),
     message LONGTEXT NOT NULL,
-    property_id INT,
+    listing_id INT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_email (email),
     INDEX idx_created_at (created_at),
-    INDEX idx_property_id (property_id)
+    INDEX idx_listing_id (listing_id)
 )
 SQL;
 
@@ -194,7 +194,7 @@ function storeContactInquiry(mysqli $conn, array $formValues, array &$debugItems
     $columns = getContactInquiryColumns($conn, $debugItems, $tableName);
     $insertValues = [];
 
-    $propertyIdColumn = pickContactInquiryColumn($columns, ['property_id', 'listing_id']);
+    $propertyIdColumn = pickContactInquiryColumn($columns, ['listing_id', 'property_id']);
     $nameColumn = pickContactInquiryColumn($columns, ['full_name', 'customer_name', 'name', 'user_name']);
     $emailColumn = pickContactInquiryColumn($columns, ['email', 'customer_email']);
     $phoneColumn = pickContactInquiryColumn($columns, ['phone', 'customer_phone', 'mobile']);

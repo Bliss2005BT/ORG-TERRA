@@ -1348,17 +1348,17 @@ function ensureConversationTables(mysqli $conn): void
 
     $conn->query(
         'CREATE TABLE IF NOT EXISTS conversations (
-            conversation_id INT AUTO_INCREMENT PRIMARY KEY,
+            id INT AUTO_INCREMENT PRIMARY KEY,
             user_id INT NOT NULL,
-            property_id INT NOT NULL,
-            inquiry_id INT NULL,
+            listing_id INT NOT NULL,
+            admin_id INT NULL,
             status ENUM("pending", "active", "site_visit_scheduled", "closed") NOT NULL DEFAULT "pending",
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY uq_conversation_user_property (user_id, property_id),
+            UNIQUE KEY uq_conversation_user_listing (user_id, listing_id),
             INDEX idx_conversations_user_id (user_id),
-            INDEX idx_conversations_property_id (property_id),
-            INDEX idx_conversations_inquiry_id (inquiry_id),
+            INDEX idx_conversations_listing_id (listing_id),
+            INDEX idx_conversations_admin_id (admin_id),
             INDEX idx_conversations_status (status),
             INDEX idx_conversations_updated_at (updated_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
@@ -1385,7 +1385,7 @@ function ensureConversationTables(mysqli $conn): void
             visit_id INT AUTO_INCREMENT PRIMARY KEY,
             conversation_id INT NOT NULL,
             user_id INT NOT NULL,
-            property_id INT NOT NULL,
+            listing_id INT NOT NULL,
             requested_at DATETIME NOT NULL,
             scheduled_at DATETIME NULL,
             status ENUM("pending", "approved", "rejected", "rescheduled") NOT NULL DEFAULT "pending",
@@ -1394,7 +1394,7 @@ function ensureConversationTables(mysqli $conn): void
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             INDEX idx_visits_conversation_id (conversation_id),
             INDEX idx_visits_user_id (user_id),
-            INDEX idx_visits_property_id (property_id),
+            INDEX idx_visits_listing_id (listing_id),
             INDEX idx_visits_status (status)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
@@ -1411,31 +1411,21 @@ function getConversationById(int $conversationId): ?array
     $conn = getDBConnection();
     ensureConversationTables($conn);
     $stmt = $conn->prepare(
-        'SELECT c.conversation_id AS id, c.conversation_id, c.user_id, c.property_id AS listing_id, c.property_id,
-                c.inquiry_id, c.status, c.created_at, c.updated_at,
-                u.name AS user_name, u.email AS user_email,
-                l.title AS property_title, l.location AS property_location, l.images AS property_images
-         FROM conversations c
-         INNER JOIN users u ON u.id = c.user_id
-         INNER JOIN listings l ON l.id = c.property_id
-         WHERE c.conversation_id = ?
-         LIMIT 1'
-    );
-    $stmt->bind_param('i', $conversationId);
-    $stmt->execute();
-    $conversation = fetchStatementRow($stmt);
-    $stmt->close();
-    closeDBConnection($conn);
-
-    if (!$conversation) {
-        return null;
-    }
-
-    $images = json_decode((string) ($conversation['property_images'] ?? '[]'), true) ?: [];
-    $conversation['property_image'] = $images[0] ?? '';
-    $conversation['status_label'] = getConversationStatusLabel((string) $conversation['status']);
-
-    return $conversation;
+            'SELECT c.id, c.user_id, c.listing_id,
+                    c.admin_id, c.status, c.created_at, c.updated_at,
+                    u.name AS user_name, u.email AS user_email,
+                    l.title AS property_title, l.location AS property_location, l.images AS property_images
+             FROM conversations c
+             INNER JOIN users u ON u.id = c.user_id
+             INNER JOIN listings l ON l.id = c.listing_id
+             WHERE c.id = ?
+             LIMIT 1'
+        );
+        $stmt->bind_param('i', $conversationId);
+        $stmt->execute();
+        $conversation = fetchStatementRow($stmt);
+        $stmt->close();
+        closeDBConnection($conn);
 }
 
 function getConversationByListingForUser(int $listingId, int $userId): ?array
@@ -1447,9 +1437,9 @@ function getConversationByListingForUser(int $listingId, int $userId): ?array
     $conn = getDBConnection();
     ensureConversationTables($conn);
     $stmt = $conn->prepare(
-        'SELECT conversation_id
+        'SELECT id
          FROM conversations
-         WHERE property_id = ? AND user_id = ?
+         WHERE listing_id = ? AND user_id = ?
          LIMIT 1'
     );
     $stmt->bind_param('ii', $listingId, $userId);
@@ -1458,7 +1448,7 @@ function getConversationByListingForUser(int $listingId, int $userId): ?array
     $stmt->close();
     closeDBConnection($conn);
 
-    return $row ? getConversationById((int) $row['conversation_id']) : null;
+    return $row ? getConversationById((int) $row['id']) : null;
 }
 
 function getOrCreateConversationForUser(int $listingId, int $userId, string $initialMessage = ''): array
@@ -1503,20 +1493,20 @@ function getUserConversations(int $userId): array
     $conn = getDBConnection();
     ensureConversationTables($conn);
     $stmt = $conn->prepare(
-        'SELECT c.conversation_id AS id, c.conversation_id, c.user_id, c.property_id, c.status, c.updated_at,
+        'SELECT c.id, c.user_id, c.listing_id, c.status, c.updated_at,
                 l.title AS property_title, l.location AS property_location, l.images AS property_images,
                 COALESCE(last_msg.message, "Conversation started") AS last_message,
                 COALESCE(last_msg.created_at, c.created_at) AS last_message_at,
                 SUM(CASE WHEN m.sender_type = "admin" AND m.is_read = 0 THEN 1 ELSE 0 END) AS unread_count
          FROM conversations c
-         INNER JOIN listings l ON l.id = c.property_id
-         LEFT JOIN messages m ON m.conversation_id = c.conversation_id
+         INNER JOIN listings l ON l.id = c.listing_id
+         LEFT JOIN messages m ON m.conversation_id = c.id
          LEFT JOIN messages last_msg ON last_msg.message_id = (
-            SELECT m2.message_id FROM messages m2 WHERE m2.conversation_id = c.conversation_id ORDER BY m2.created_at DESC, m2.message_id DESC LIMIT 1
+            SELECT m2.message_id FROM messages m2 WHERE m2.conversation_id = c.id ORDER BY m2.created_at DESC, m2.message_id DESC LIMIT 1
          )
          WHERE c.user_id = ?
-         GROUP BY c.conversation_id, last_msg.message_id
-         ORDER BY last_message_at DESC, c.conversation_id DESC'
+         GROUP BY c.id, last_msg.message_id
+         ORDER BY last_message_at DESC, c.id DESC'
     );
     $stmt->bind_param('i', $userId);
     $stmt->execute();
@@ -1543,12 +1533,10 @@ function updateConversationStatus(int $conversationId, string $status): bool
     $conn = getDBConnection();
     ensureConversationTables($conn);
     $stmt = $conn->prepare(
-        'UPDATE conversations c
-         LEFT JOIN inquiries i ON i.inquiry_id = c.inquiry_id
-         SET c.status = ?, i.status = ?, c.updated_at = CURRENT_TIMESTAMP
-         WHERE c.conversation_id = ?'
+        'UPDATE conversations SET status = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?'
     );
-    $stmt->bind_param('ssi', $status, $status, $conversationId);
+    $stmt->bind_param('si', $status, $conversationId);
     $success = $stmt->execute();
     $stmt->close();
     closeDBConnection($conn);
@@ -1687,7 +1675,7 @@ function getAdminConversations(?string $status = null): array
         $types .= 's';
     }
 
-    $sql = "SELECT c.conversation_id AS id, c.conversation_id, c.user_id, c.property_id, c.status, c.created_at, c.updated_at,
+    $sql = "SELECT c.id, c.user_id, c.listing_id, c.status, c.created_at, c.updated_at,
                    u.name AS user_name, u.email AS user_email,
                    l.title AS property_title, l.location AS property_location, l.images AS property_images,
                    COALESCE(last_msg.message, 'Conversation started') AS last_message,
@@ -1695,14 +1683,14 @@ function getAdminConversations(?string $status = null): array
                    SUM(CASE WHEN m.sender_type = 'user' AND m.is_read = 0 THEN 1 ELSE 0 END) AS unread_count
             FROM conversations c
             INNER JOIN users u ON u.id = c.user_id
-            INNER JOIN listings l ON l.id = c.property_id
-            LEFT JOIN messages m ON m.conversation_id = c.conversation_id
+            INNER JOIN listings l ON l.id = c.listing_id
+            LEFT JOIN messages m ON m.conversation_id = c.id
             LEFT JOIN messages last_msg ON last_msg.message_id = (
-                SELECT m2.message_id FROM messages m2 WHERE m2.conversation_id = c.conversation_id ORDER BY m2.created_at DESC, m2.message_id DESC LIMIT 1
+                SELECT m2.message_id FROM messages m2 WHERE m2.conversation_id = c.id ORDER BY m2.created_at DESC, m2.message_id DESC LIMIT 1
             )
             {$where}
-            GROUP BY c.conversation_id, last_msg.message_id
-            ORDER BY last_message_at DESC, c.conversation_id DESC";
+            GROUP BY c.id, last_msg.message_id
+            ORDER BY last_message_at DESC, c.id DESC";
 
     $stmt = $conn->prepare($sql);
     if ($types !== '') {
@@ -1839,10 +1827,10 @@ function getAdminInquiryRows(?string $status = null): array
                 INNER JOIN users u ON u.id = i.user_id
                 INNER JOIN listings l ON l.id = i.property_id
                 UNION ALL
-                SELECT ci.id AS inquiry_id, 'contact' AS source, NULL AS user_id, ci.property_id, ci.message, 'pending' AS status, ci.created_at,
+                SELECT ci.id AS inquiry_id, 'contact' AS source, NULL AS user_id, ci.listing_id, ci.message, 'pending' AS status, ci.created_at,
                        ci.name AS user_name, ci.email AS user_email, COALESCE(l.title, '') AS property_title, COALESCE(l.location, '') AS property_location
                 FROM {$contactTable} ci
-                LEFT JOIN listings l ON l.id = ci.property_id
+                LEFT JOIN listings l ON l.id = ci.listing_id
             ) AS combined";
         if ($statusFilter !== null) {
             $sql .= ' WHERE status = ?';
@@ -1876,7 +1864,7 @@ function getAdminActivityFeed(int $limit = 12): array
     $queries = [
         ['Property added', 'SELECT title AS label, created_at FROM listings ORDER BY created_at DESC LIMIT 4'],
         ['Inquiry received', 'SELECT message AS label, created_at FROM inquiries ORDER BY created_at DESC LIMIT 4'],
-        ['Conversation started', 'SELECT CONCAT("Conversation #", conversation_id) AS label, created_at FROM conversations ORDER BY created_at DESC LIMIT 4'],
+        ['Conversation started', 'SELECT CONCAT("Conversation #", id) AS label, created_at FROM conversations ORDER BY created_at DESC LIMIT 4'],
         ['User registered', 'SELECT name AS label, created_at FROM users ORDER BY created_at DESC LIMIT 4'],
     ];
     foreach ($queries as [$type, $sql]) {

@@ -63,6 +63,7 @@ require_once __DIR__ . '/../includes/header.php';
             <div>
                 <h1>Select Your Listing Plan</h1>
                 <p>Every listing starts here. Choose a plan, save it to your account, then continue to the property form.</p>
+                <p class="page-subtext">Listing uploads now require a video. Document uploads are optional.</p>
             </div>
             <?php if ($activeSubscription): ?>
                 <div class="subscription-status-card">
@@ -112,7 +113,8 @@ require_once __DIR__ . '/../includes/header.php';
                         <ul>
                             <li><?php echo esc($plan['listing_limit'] === null ? 'Unlimited listings' : 'Up to ' . $plan['listing_limit'] . ' active listing' . ($plan['listing_limit'] > 1 ? 's' : '')); ?></li>
                             <li><?php echo esc($plan['image_limit'] === null ? 'Unlimited images per listing' : 'Up to ' . $plan['image_limit'] . ' images per listing'); ?></li>
-                            <li><?php echo esc($plan['video_allowed'] ? 'Video upload allowed' : 'No video upload'); ?></li>
+                            <li><?php echo esc($plan['video_allowed'] ? 'Video upload required on the listing form' : 'No video upload'); ?></li>
+                            <li>Document uploads are optional</li>
                             <?php if (!empty($plan['youtube_allowed'])): ?>
                                 <li>External link allowed</li>
                             <?php endif; ?>

@@ -139,12 +139,11 @@ function getSubscriptionPlans(): array
             'price' => 199,
             'listing_limit' => 1,
             'image_limit' => 5,
-            'video_allowed' => false,
+            'video_allowed' => true,
             'youtube_allowed' => false,
             'duration_days' => 7,
             'visibility' => 'Standard visibility in search',
             'restrictions' => [
-                'Cannot upload video',
                 'Cannot exceed 5 images',
                 'Only 1 active listing allowed',
             ],
@@ -751,13 +750,13 @@ function storeDocumentFile(array $file): array
     $originalName = sanitizeUploadedBaseName((string) ($file['name'] ?? ''));
     $nameParts = explode('.', $originalName);
     if (count($nameParts) > 2) {
-        return ['success' => false, 'message' => 'Only PDF, JPG, PNG files are allowed'];
+        return ['success' => false, 'message' => 'Only PDF files are allowed'];
     }
 
     $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
-    $allowedExtensions = ['pdf', 'jpg', 'jpeg', 'png'];
+    $allowedExtensions = ['pdf'];
     if (!in_array($extension, $allowedExtensions, true)) {
-        return ['success' => false, 'message' => 'Only PDF, JPG, PNG files are allowed'];
+        return ['success' => false, 'message' => 'Only PDF files are allowed'];
     }
 
     $dangerousExtensions = ['php', 'php3', 'php4', 'php5', 'php7', 'phtml', 'phar', 'exe', 'sh', 'bat', 'cmd', 'com', 'js', 'jsp', 'asp', 'aspx'];
@@ -771,7 +770,7 @@ function storeDocumentFile(array $file): array
         }
     }
 
-    $allowedMimes = ['application/pdf', 'image/jpeg', 'image/png'];
+    $allowedMimes = ['application/pdf'];
     $detectedMime = '';
     if (function_exists('finfo_open')) {
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
@@ -782,7 +781,7 @@ function storeDocumentFile(array $file): array
     }
 
     if ($detectedMime === '' || !in_array($detectedMime, $allowedMimes, true)) {
-        return ['success' => false, 'message' => 'Only PDF, JPG, PNG files are allowed'];
+        return ['success' => false, 'message' => 'Only PDF files are allowed'];
     }
 
     ensureUploadDirectory(DOCUMENT_UPLOAD_DIR);

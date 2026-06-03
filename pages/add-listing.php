@@ -7,6 +7,7 @@ $subscriptionCheckEnabled = isSubscriptionCheckEnabled();
 $subscription = requireSubscription();
 $pageTitle = 'Upload Listing';
 $activeListingCount = $subscriptionCheckEnabled ? countActiveListingsForUser((int) getCurrentUserId()) : 0;
+const MAX_LISTING_IMAGE_UPLOADS = 5;
 
 $formData = [
     'title' => '',
@@ -17,7 +18,6 @@ $formData = [
     'property_type' => '',
     'description' => '',
     'amenities' => '',
-    'youtube_link' => '',
 ];
 $errors = [];
 $uploadedDocumentPaths = [];
@@ -54,19 +54,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Description is required.';
     }
 
-    if (!validateExternalUrl($formData['youtube_link'])) {
-        $errors[] = 'Enter a valid link (http/https).';
-    }
-
     $selectedImageCount = 0;
     if (empty($_FILES['images']['name'][0])) {
         $errors[] = 'At least one image is required.';
     } else {
         $selectedImageCount = count(array_filter($_FILES['images']['name'], static fn ($name): bool => trim((string) $name) !== ''));
+        if ($selectedImageCount > MAX_LISTING_IMAGE_UPLOADS) {
+            $errors[] = 'You can upload up to ' . MAX_LISTING_IMAGE_UPLOADS . ' images per listing.';
+        }
     }
 
     $hasUploadedVideo = !empty($_FILES['video']['name']);
-    $hasExternalLink = $formData['youtube_link'] !== '';
+    if (!$hasUploadedVideo) {
+        $errors[] = 'Video upload is required.';
+    }
 
     if ($subscriptionCheckEnabled) {
         /*
@@ -84,10 +85,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($hasUploadedVideo && !$subscription['video_allowed']) {
             $errors[] = 'Video upload is not available on the ' . $subscription['plan_name'] . ' plan.';
         }
-
-        if ($hasExternalLink && empty($subscription['youtube_allowed'])) {
-            $errors[] = 'External links are available only on the Featured plan.';
-        }
     }
 
     $documentFields = [
@@ -95,18 +92,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'document_ferfar' => 'Ferfar',
         'document_title_report' => 'Title Report',
     ];
-    $hasAtLeastOneDocument = false;
-    foreach ($documentFields as $fieldName => $label) {
-        if (!empty($_FILES[$fieldName]['name'])) {
-            $hasAtLeastOneDocument = true;
-            break;
-        }
-    }
-
-    if (!$hasAtLeastOneDocument) {
-        $errors[] = 'Please upload at least one document';
-    }
-
     $imagePaths = [];
     if (!$errors) {
         $imageCount = count($_FILES['images']['name']);
@@ -157,10 +142,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    if (!$errors && $videoPath !== '' && $hasExternalLink) {
-        $errors[] = 'Please upload a video or provide an external link, not both.';
-    }
-
     if (!$errors) {
         foreach ($documentFields as $fieldName => $label) {
             if (empty($_FILES[$fieldName]['name'])) {
@@ -203,7 +184,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $location = $formData['city'] . ', ' . $formData['state'];
         $userId = (int) getCurrentUserId();
         $imagesJson = json_encode($imagePaths) ?: '[]';
-        $videoValue = $videoPath !== '' ? $videoPath : $formData['youtube_link'];
+        $videoValue = $videoPath;
         $listingId = 0;
 
         try {
@@ -303,9 +284,9 @@ require_once __DIR__ . '/../includes/header.php';
                 </article>
                 <article class="info-card">
                     <h3>Publishing Limits</h3>
-                    <p>Images allowed: <strong><?php echo ($subscription['image_limit'] ?? 0) > 0 ? esc((string) $subscription['image_limit']) : 'Unlimited'; ?></strong></p>
-                    <p>Video upload: <strong><?php echo $subscription['video_allowed'] ? 'Yes' : 'No'; ?></strong></p>
-                    <p>External link: <strong><?php echo !empty($subscription['youtube_allowed']) ? 'Yes' : 'No'; ?></strong></p>
+                    <p>Images allowed: <strong>Up to <?php echo esc((string) MAX_LISTING_IMAGE_UPLOADS); ?></strong></p>
+                    <p>Video upload: <strong>Required</strong></p>
+                    <p>Documents: <strong>Optional</strong></p>
                 </article>
             </div>
         <?php endif; ?>
@@ -359,40 +340,39 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="field-group full-width">
                     <label for="images">Property Images</label>
                     <input type="file" id="images" name="images[]" accept=".jpg,.jpeg,.png" multiple required>
-                    <span class="helper-text">Upload JPG or PNG images only. Maximum 5 MB per image. <?php echo $subscriptionCheckEnabled ? 'Plan limit: ' . (($subscription['image_limit'] ?? 0) > 0 ? esc((string) $subscription['image_limit']) : 'Unlimited') . ' image(s).' : 'Subscription image limits are temporarily disabled.'; ?></span>
+                    <span class="helper-text">Upload JPG, JPEG, or PNG images only. Maximum 5 MB per image. Up to <?php echo esc((string) MAX_LISTING_IMAGE_UPLOADS); ?> image(s) per listing.</span>
                     <div class="preview-grid" id="image-preview-grid">
                         <div class="preview-item">Image preview appears here</div>
                     </div>
                 </div>
                 <div class="field-group">
                     <label for="video">Video Upload (MP4 only)</label>
-                    <input type="file" id="video" name="video" accept=".mp4" <?php echo $subscriptionCheckEnabled && !$subscription['video_allowed'] ? 'disabled' : ''; ?>>
-                    <span class="helper-text"><?php echo !$subscriptionCheckEnabled || $subscription['video_allowed'] ? 'Optional. Maximum 20 MB.' : 'Not available on your current plan.'; ?></span>
-                </div>
-                <div class="field-group">
-                    <label for="youtube_link">Or External Link</label>
-                    <input type="url" id="youtube_link" name="youtube_link" value="<?php echo esc($formData['youtube_link']); ?>" placeholder="https://maps.google.com/... or https://yourportfolio.com/..." <?php echo $subscriptionCheckEnabled && empty($subscription['youtube_allowed']) ? 'disabled' : ''; ?>>
+                    <input type="file" id="video" name="video" accept=".mp4" required <?php echo $subscriptionCheckEnabled && !$subscription['video_allowed'] ? 'disabled' : ''; ?>>
+                    <span class="helper-text"><?php echo !$subscriptionCheckEnabled || $subscription['video_allowed'] ? 'Required. Maximum 20 MB.' : 'Not available on your current plan.'; ?></span>
+                    <div class="preview-grid preview-grid-video" id="video-preview-grid">
+                        <div class="preview-item">Video preview appears here</div>
+                    </div>
                 </div>
                 <div class="field-group full-width">
                     <label>Documents</label>
                     <div class="document-upload-grid">
                         <div class="document-upload-item">
                             <label for="document_7_12">7/12 Extract</label>
-                            <input type="file" id="document_7_12" name="document_7_12" accept=".pdf,.jpg,.jpeg,.png" data-document-input>
+                            <input type="file" id="document_7_12" name="document_7_12" accept=".pdf" data-document-input>
                             <div class="document-meta" data-document-meta="document_7_12"></div>
                         </div>
                         <div class="document-upload-item">
                             <label for="document_ferfar">Ferfar</label>
-                            <input type="file" id="document_ferfar" name="document_ferfar" accept=".pdf,.jpg,.jpeg,.png" data-document-input>
+                            <input type="file" id="document_ferfar" name="document_ferfar" accept=".pdf" data-document-input>
                             <div class="document-meta" data-document-meta="document_ferfar"></div>
                         </div>
                         <div class="document-upload-item">
                             <label for="document_title_report">Title Report</label>
-                            <input type="file" id="document_title_report" name="document_title_report" accept=".pdf,.jpg,.jpeg,.png" data-document-input>
+                            <input type="file" id="document_title_report" name="document_title_report" accept=".pdf" data-document-input>
                             <div class="document-meta" data-document-meta="document_title_report"></div>
                         </div>
                     </div>
-                    <span class="helper-text">Allowed: PDF, JPG, PNG. Maximum 5 MB per file.</span>
+                    <span class="helper-text">Optional. Allowed: PDF only. Maximum 5 MB per file.</span>
                     <div class="form-alert error document-error" id="document-error-banner" hidden></div>
                     <div class="upload-progress" id="document-upload-progress" hidden>
                         <div class="upload-progress-bar" id="document-upload-progress-bar"></div>

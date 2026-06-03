@@ -1,9 +1,15 @@
 document.addEventListener('DOMContentLoaded', () => {
+  const MAX_LISTING_IMAGE_UPLOADS = 5;
   const MAX_DOCUMENT_SIZE = 5 * 1024 * 1024;
-  const ALLOWED_DOCUMENT_MIME = ['application/pdf', 'image/jpeg', 'image/png'];
-  const ALLOWED_DOCUMENT_EXT = ['pdf', 'jpg', 'jpeg', 'png'];
+  const ALLOWED_DOCUMENT_MIME = ['application/pdf'];
+  const ALLOWED_DOCUMENT_EXT = ['pdf'];
 
   const formatBytes = (size) => `${(size / (1024 * 1024)).toFixed(2)} MB`;
+  const createFileList = (files) => {
+    const dataTransfer = new DataTransfer();
+    files.forEach((file) => dataTransfer.items.add(file));
+    return dataTransfer.files;
+  };
 
   const showDocumentError = (message) => {
     const banner = document.getElementById('document-error-banner');
@@ -79,7 +85,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (!ALLOWED_DOCUMENT_MIME.includes(file.type) || !ALLOWED_DOCUMENT_EXT.includes(extension)) {
-      showDocumentError('Only PDF, JPG, PNG files are allowed');
+      showDocumentError('Only PDF files are allowed');
       input.value = '';
       renderDocumentMeta(input);
       return false;
@@ -218,31 +224,129 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const imageInput = document.getElementById('images');
   const previewGrid = document.getElementById('image-preview-grid');
-  if (imageInput && previewGrid) {
-    imageInput.addEventListener('change', () => {
-      previewGrid.innerHTML = '';
+  const videoInput = document.getElementById('video');
+  const videoPreviewGrid = document.getElementById('video-preview-grid');
+  let currentVideoObjectUrl = '';
+  let imagePreviewRenderToken = 0;
 
-      if (!imageInput.files.length) {
-        previewGrid.innerHTML = '<div class="preview-item">Image preview appears here</div>';
+  const renderImagePreviews = () => {
+    if (!imageInput || !previewGrid) {
+      return;
+    }
+
+    const renderToken = ++imagePreviewRenderToken;
+    const files = Array.from(imageInput.files || []);
+    previewGrid.innerHTML = '';
+
+    if (!files.length) {
+      previewGrid.innerHTML = '<div class="preview-item preview-placeholder">Image preview appears here</div>';
+      return;
+    }
+
+    files.forEach((file, index) => {
+      const extension = file.name.split('.').pop().toLowerCase();
+      if (!['jpg', 'jpeg', 'png'].includes(extension)) {
         return;
       }
 
-      Array.from(imageInput.files).forEach((file) => {
-        const extension = file.name.split('.').pop().toLowerCase();
-        if (!['jpg', 'jpeg', 'png'].includes(extension)) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        if (renderToken !== imagePreviewRenderToken) {
           return;
         }
 
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          const wrapper = document.createElement('div');
-          wrapper.className = 'preview-item';
-          wrapper.innerHTML = `<img src="${event.target.result}" alt="Preview">`;
-          previewGrid.appendChild(wrapper);
-        };
-        reader.readAsDataURL(file);
-      });
+        const wrapper = document.createElement('div');
+        wrapper.className = 'preview-item media-preview-item';
+
+        const image = document.createElement('img');
+        image.src = event.target.result;
+        image.alt = `Preview ${index + 1}`;
+
+        const removeButton = document.createElement('button');
+        removeButton.type = 'button';
+        removeButton.className = 'preview-remove-btn';
+        removeButton.setAttribute('aria-label', `Remove image ${index + 1}`);
+        removeButton.textContent = 'Remove';
+        removeButton.addEventListener('click', () => {
+          const nextFiles = Array.from(imageInput.files || []);
+          nextFiles.splice(index, 1);
+          imageInput.files = createFileList(nextFiles);
+          imageInput.dispatchEvent(new Event('change'));
+        });
+
+        wrapper.appendChild(image);
+        wrapper.appendChild(removeButton);
+        previewGrid.appendChild(wrapper);
+      };
+      reader.readAsDataURL(file);
     });
+  };
+
+  const renderVideoPreview = () => {
+    if (!videoInput || !videoPreviewGrid) {
+      return;
+    }
+
+    const file = videoInput.files && videoInput.files[0] ? videoInput.files[0] : null;
+    videoPreviewGrid.innerHTML = '';
+    if (currentVideoObjectUrl) {
+      URL.revokeObjectURL(currentVideoObjectUrl);
+      currentVideoObjectUrl = '';
+    }
+
+    if (!file) {
+      videoPreviewGrid.innerHTML = '<div class="preview-item preview-placeholder">Video preview appears here</div>';
+      return;
+    }
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'preview-item media-preview-item';
+
+    const video = document.createElement('video');
+    video.controls = true;
+    currentVideoObjectUrl = URL.createObjectURL(file);
+    video.src = currentVideoObjectUrl;
+    video.preload = 'metadata';
+    video.addEventListener('loadedmetadata', () => {
+      if (currentVideoObjectUrl) {
+        URL.revokeObjectURL(currentVideoObjectUrl);
+        currentVideoObjectUrl = '';
+      }
+    }, { once: true });
+
+    const removeButton = document.createElement('button');
+    removeButton.type = 'button';
+    removeButton.className = 'preview-remove-btn';
+    removeButton.textContent = 'Remove';
+    removeButton.setAttribute('aria-label', 'Remove selected video');
+    removeButton.addEventListener('click', () => {
+      videoInput.value = '';
+      renderVideoPreview();
+    });
+
+    wrapper.appendChild(video);
+    wrapper.appendChild(removeButton);
+    videoPreviewGrid.appendChild(wrapper);
+  };
+
+  if (imageInput && previewGrid) {
+    imageInput.addEventListener('change', () => {
+      if (imageInput.files.length > MAX_LISTING_IMAGE_UPLOADS) {
+        imageInput.setCustomValidity(`You can upload up to ${MAX_LISTING_IMAGE_UPLOADS} images per listing.`);
+        imageInput.reportValidity();
+        previewGrid.innerHTML = `<div class="preview-item preview-placeholder">You can upload up to ${MAX_LISTING_IMAGE_UPLOADS} images per listing.</div>`;
+        return;
+      } else {
+        imageInput.setCustomValidity('');
+      }
+
+      renderImagePreviews();
+    });
+  }
+
+  if (videoInput && videoPreviewGrid) {
+    videoInput.addEventListener('change', renderVideoPreview);
+    renderVideoPreview();
   }
 
   const documentInputs = document.querySelectorAll('[data-document-input]');
@@ -260,24 +364,14 @@ document.addEventListener('DOMContentLoaded', () => {
   if (form) {
     form.addEventListener('submit', (event) => {
       clearDocumentError();
-      let hasAtLeastOneDocument = false;
       let isValid = true;
+      const hasDocumentUploads = Array.from(documentInputs).some((input) => input.files && input.files.length > 0);
 
       documentInputs.forEach((input) => {
-        if (input.files && input.files.length > 0) {
-          hasAtLeastOneDocument = true;
-        }
-
         if (!validateDocumentInput(input)) {
           isValid = false;
         }
       });
-
-      if (!hasAtLeastOneDocument) {
-        showDocumentError('Please upload at least one document');
-        event.preventDefault();
-        return;
-      }
 
       if (!isValid) {
         event.preventDefault();
@@ -289,7 +383,7 @@ document.addEventListener('DOMContentLoaded', () => {
         submitButton.textContent = 'Uploading...';
       }
 
-      if (progressWrap && progressBar) {
+      if (hasDocumentUploads && progressWrap && progressBar) {
         progressWrap.hidden = false;
         let progressValue = 0;
         progressBar.style.width = '0%';

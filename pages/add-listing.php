@@ -97,6 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    // Document uploads are optional; skip any empty slots without failing the listing save.
     $documentFields = [
         'document_7_12' => '7/12 Extract',
         'document_ferfar' => 'Ferfar',
@@ -386,7 +387,7 @@ require_once __DIR__ . '/../includes/header.php';
                     </div>
                 </div>
                 <div class="field-group full-width">
-                    <label>Documents</label>
+                    <label>Documents (Optional)</label>
                     <div class="document-upload-grid">
                         <div class="document-upload-item">
                             <label for="document_7_12">7/12 Extract</label>
@@ -404,7 +405,7 @@ require_once __DIR__ . '/../includes/header.php';
                             <div class="document-meta" data-document-meta="document_title_report"></div>
                         </div>
                     </div>
-                    <span class="helper-text">Optional. Allowed: PDF only. Maximum 5 MB per file.</span>
+                    <span class="helper-text">Optional. You can leave all document uploads blank. Allowed: PDF only. Maximum 5 MB per file.</span>
                     <div class="form-alert error document-error" id="document-error-banner" hidden></div>
                     <div class="upload-progress" id="document-upload-progress" hidden>
                         <div class="upload-progress-bar" id="document-upload-progress-bar"></div>

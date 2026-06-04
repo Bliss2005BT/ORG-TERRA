@@ -8,6 +8,7 @@ $subscription = requireSubscription();
 $pageTitle = 'Upload Listing';
 $activeListingCount = $subscriptionCheckEnabled ? countActiveListingsForUser((int) getCurrentUserId()) : 0;
 const MAX_LISTING_IMAGE_UPLOADS = 5;
+const MAX_LISTING_VIDEO_UPLOADS = 4;
 
 $formData = [
     'title' => '',
@@ -15,6 +16,7 @@ $formData = [
     'area' => '',
     'city' => '',
     'state' => '',
+    'maps_link' => '',
     'property_type' => '',
     'description' => '',
     'amenities' => '',
@@ -64,9 +66,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    $hasUploadedVideo = !empty($_FILES['video']['name']);
+    $videoFileNames = $_FILES['videos']['name'] ?? [];
+    if (!is_array($videoFileNames)) {
+        $videoFileNames = [];
+    }
+
+    $selectedVideoCount = count(array_filter($videoFileNames, static fn ($name): bool => trim((string) $name) !== ''));
+    $hasUploadedVideo = !empty($_FILES['videos']['name'][0]);
     if (!$hasUploadedVideo) {
         $errors[] = 'Video upload is required.';
+    } elseif ($selectedVideoCount > MAX_LISTING_VIDEO_UPLOADS) {
+        $errors[] = 'You can upload up to ' . MAX_LISTING_VIDEO_UPLOADS . ' videos per listing.';
     }
 
     if ($subscriptionCheckEnabled) {
@@ -125,20 +135,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    $videoPath = '';
+    $videoPaths = [];
     if (!$errors && $hasUploadedVideo) {
-        $videoUpload = storeUploadedFile(
-            $_FILES['video'],
-            VIDEO_UPLOAD_DIR,
-            ['mp4'],
-            MAX_VIDEO_SIZE,
-            ROOT_VIDEO_UPLOAD_WEB
-        );
+        $videoCount = count($videoFileNames);
+        for ($index = 0; $index < $videoCount; $index++) {
+            if (trim((string) $videoFileNames[$index]) === '') {
+                continue;
+            }
 
-        if (!$videoUpload['success']) {
-            $errors[] = 'Video upload error: ' . $videoUpload['message'];
-        } else {
-            $videoPath = $videoUpload['path'];
+            $file = [
+                'name' => $_FILES['videos']['name'][$index],
+                'type' => $_FILES['videos']['type'][$index],
+                'tmp_name' => $_FILES['videos']['tmp_name'][$index],
+                'error' => $_FILES['videos']['error'][$index],
+                'size' => $_FILES['videos']['size'][$index],
+            ];
+
+            $videoUpload = storeUploadedFile(
+                $file,
+                VIDEO_UPLOAD_DIR,
+                ['mp4'],
+                MAX_VIDEO_SIZE,
+                ROOT_VIDEO_UPLOAD_WEB
+            );
+
+            if (!$videoUpload['success']) {
+                $errors[] = 'Video upload error: ' . $videoUpload['message'];
+                break;
+            }
+
+            $videoPaths[] = $videoUpload['path'];
         }
     }
 
@@ -158,13 +184,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    $cleanupUploadedAssets = static function () use (&$imagePaths, &$videoPath, &$uploadedDocumentPaths): void {
+    $cleanupUploadedAssets = static function () use (&$imagePaths, &$videoPaths, &$uploadedDocumentPaths): void {
         foreach ($imagePaths as $imagePath) {
             deleteStoredAsset((string) $imagePath);
         }
 
-        if ($videoPath !== '') {
-            deleteStoredAsset($videoPath);
+        foreach ($videoPaths as $videoPath) {
+            deleteStoredAsset((string) $videoPath);
         }
 
         foreach ($uploadedDocumentPaths as $documentPath) {
@@ -172,7 +198,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $imagePaths = [];
-        $videoPath = '';
+        $videoPaths = [];
         $uploadedDocumentPaths = [];
     };
 
@@ -184,20 +210,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $location = $formData['city'] . ', ' . $formData['state'];
         $userId = (int) getCurrentUserId();
         $imagesJson = json_encode($imagePaths) ?: '[]';
-        $videoValue = $videoPath;
+        $videoValue = json_encode($videoPaths) ?: '[]';
         $listingId = 0;
 
         try {
             $conn = getDBConnection();
             $stmt = $conn->prepare(
                 'INSERT INTO listings
-                (user_id, title, price, area, location, property_type, description, amenities, images, video, subscription_type)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                (user_id, title, price, area, location, property_type, description, amenities, images, video, subscription_type, maps_link)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $price = (float) $formData['price'];
             $area = (float) $formData['area'];
             $stmt->bind_param(
-                'isddsssssss',
+                'isddssssssss',
                 $userId,
                 $formData['title'],
                 $price,
@@ -208,7 +234,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $formData['amenities'],
                 $imagesJson,
                 $videoValue,
-                $subscription['plan_type']
+                $subscription['plan_type'],
+                $formData['maps_link']
             );
             $stmt->execute();
             $listingId = (int) $stmt->insert_id;
@@ -330,6 +357,11 @@ require_once __DIR__ . '/../includes/header.php';
                     <input type="text" id="state" name="state" value="<?php echo esc($formData['state']); ?>" required>
                 </div>
                 <div class="field-group full-width">
+                    <label for="maps_link">Maps Location Link</label>
+                    <input type="url" id="maps_link" name="maps_link" value="<?php echo esc($formData['maps_link']); ?>" placeholder="https://maps.google.com/...">
+                    <span class="helper-text">Optional. Paste a Google Maps or any map URL for this property's location.</span>
+                </div>
+                <div class="field-group full-width">
                     <label for="description">Description</label>
                     <textarea id="description" name="description" required><?php echo esc($formData['description']); ?></textarea>
                 </div>
@@ -346,9 +378,9 @@ require_once __DIR__ . '/../includes/header.php';
                     </div>
                 </div>
                 <div class="field-group">
-                    <label for="video">Video Upload (MP4 only)</label>
-                    <input type="file" id="video" name="video" accept=".mp4" required <?php echo $subscriptionCheckEnabled && !$subscription['video_allowed'] ? 'disabled' : ''; ?>>
-                    <span class="helper-text"><?php echo !$subscriptionCheckEnabled || $subscription['video_allowed'] ? 'Required. Maximum 20 MB.' : 'Not available on your current plan.'; ?></span>
+                    <label for="videos">Video Upload (MP4 only)</label>
+                    <input type="file" id="videos" name="videos[]" accept=".mp4" multiple required <?php echo $subscriptionCheckEnabled && !$subscription['video_allowed'] ? 'disabled' : ''; ?>>
+                    <span class="helper-text"><?php echo !$subscriptionCheckEnabled || $subscription['video_allowed'] ? 'At least 1 required. Up to 4 videos. MP4 only. Max 20MB each.' : 'Not available on your current plan.'; ?></span>
                     <div class="preview-grid preview-grid-video" id="video-preview-grid">
                         <div class="preview-item">Video preview appears here</div>
                     </div>

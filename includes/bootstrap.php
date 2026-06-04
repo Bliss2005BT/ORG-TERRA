@@ -1123,6 +1123,10 @@ function saveListingDocuments(int $listingId, array $documents): void
     );
 
     foreach ($documents as $docType => $docData) {
+        if (empty($docData['path'])) {
+            continue;
+        }
+
         $filePath = trim((string) ($docData['path'] ?? ''));
         if ($filePath === '') {
             continue;

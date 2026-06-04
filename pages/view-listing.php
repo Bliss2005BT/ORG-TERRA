@@ -78,6 +78,24 @@ $primaryImageUrl = $primaryImage !== '' ? $buildAssetUrl($primaryImage) : '';
 $fallbackImageUrl = ($appBasePath !== '' ? $appBasePath : '') . '/assets/logo_black.png';
 
 $contactSellerUrl = $listing ? buildContactSellerUrl('../contact.php', $listing) : '../contact.php';
+$videos = [];
+
+if ($listing) {
+    $rawVideo = trim((string) ($listing['video'] ?? ''));
+    if ($rawVideo !== '') {
+        $decodedVideos = json_decode($rawVideo, true);
+        if (is_array($decodedVideos)) {
+            foreach ($decodedVideos as $videoPath) {
+                $videoPath = trim((string) $videoPath);
+                if ($videoPath !== '') {
+                    $videos[] = $videoPath;
+                }
+            }
+        } else {
+            $videos[] = $rawVideo;
+        }
+    }
+}
 
 $isSavedProperty = false;
 if ($listing && getCurrentUserId()) {
@@ -207,34 +225,36 @@ require_once __DIR__ . '/../includes/header.php';
                 </article>
             </section>
 
-            <?php if (!empty($listing['video'])): ?>
+            <?php if ($videos): ?>
                 <section class="detail-card property-section">
                     <div class="section-heading">
                         <h2>Property Video</h2>
                     </div>
-                    <?php if (preg_match('/youtube\.com|youtu\.be/i', (string) $listing['video'])): ?>
+                    <?php foreach ($videos as $videoPath): ?>
+                    <?php if (preg_match('/youtube\.com|youtu\.be/i', $videoPath)): ?>
                         <?php
-                        $embedUrl = (string) $listing['video'];
-                        if (preg_match('/v=([A-Za-z0-9_-]+)/', (string) $listing['video'], $matches)) {
+                        $embedUrl = $videoPath;
+                        if (preg_match('/v=([A-Za-z0-9_-]+)/', $videoPath, $matches)) {
                             $embedUrl = 'https://www.youtube.com/embed/' . $matches[1];
-                        } elseif (preg_match('/youtu\.be\/([A-Za-z0-9_-]+)/', (string) $listing['video'], $matches)) {
+                        } elseif (preg_match('/youtu\.be\/([A-Za-z0-9_-]+)/', $videoPath, $matches)) {
                             $embedUrl = 'https://www.youtube.com/embed/' . $matches[1];
                         }
                         ?>
                         <div class="property-video-frame">
                             <iframe src="<?php echo esc($embedUrl); ?>" allowfullscreen loading="lazy"></iframe>
                         </div>
-                    <?php elseif (isExternalUrl((string) $listing['video'])): ?>
+                    <?php elseif (isExternalUrl($videoPath)): ?>
                         <div class="external-video-link-wrap">
-                            <a href="<?php echo esc((string) $listing['video']); ?>" target="_blank" rel="noopener noreferrer" class="btn-outline">Open External Video</a>
+                            <a href="<?php echo esc($videoPath); ?>" target="_blank" rel="noopener noreferrer" class="btn-outline">Open External Video</a>
                         </div>
                     <?php else: ?>
-                        <div class="property-video-frame" id="property-video-frame">
+                        <div class="property-video-frame">
                             <video controls class="property-video-player" data-auto-aspect>
-                                <source src="../<?php echo esc((string) $listing['video']); ?>" type="video/mp4">
+                                <source src="../<?php echo esc($videoPath); ?>" type="video/mp4">
                             </video>
                         </div>
                     <?php endif; ?>
+                    <?php endforeach; ?>
                 </section>
             <?php endif; ?>
 

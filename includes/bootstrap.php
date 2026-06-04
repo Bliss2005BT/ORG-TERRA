@@ -1414,21 +1414,23 @@ function getConversationById(int $conversationId): ?array
     $conn = getDBConnection();
     ensureConversationTables($conn);
     $stmt = $conn->prepare(
-            'SELECT c.id, c.user_id, c.listing_id,
-                    c.admin_id, c.status, c.created_at, c.updated_at,
-                    u.name AS user_name, u.email AS user_email,
-                    l.title AS property_title, l.location AS property_location, l.images AS property_images
-             FROM conversations c
-             INNER JOIN users u ON u.id = c.user_id
-             INNER JOIN listings l ON l.id = c.listing_id
-             WHERE c.id = ?
-             LIMIT 1'
-        );
-        $stmt->bind_param('i', $conversationId);
-        $stmt->execute();
-        $conversation = fetchStatementRow($stmt);
-        $stmt->close();
-        closeDBConnection($conn);
+        'SELECT c.id, c.user_id, c.listing_id,
+                c.admin_id, c.status, c.created_at, c.updated_at,
+                u.name AS user_name, u.email AS user_email,
+                l.title AS property_title, l.location AS property_location, l.images AS property_images
+         FROM conversations c
+         INNER JOIN users u ON u.id = c.user_id
+         INNER JOIN listings l ON l.id = c.listing_id
+         WHERE c.id = ?
+         LIMIT 1'
+    );
+    $stmt->bind_param('i', $conversationId);
+    $stmt->execute();
+    $conversation = fetchStatementRow($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $conversation;
 }
 
 function getConversationByListingForUser(int $listingId, int $userId): ?array

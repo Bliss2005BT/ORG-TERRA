@@ -405,7 +405,7 @@ require_once __DIR__ . '/../includes/header.php';
                             <div class="document-meta" data-document-meta="document_title_report"></div>
                         </div>
                     </div>
-                    <span class="helper-text">Optional. You can leave all document uploads blank. Allowed: PDF only. Maximum 5 MB per file.</span>
+                    <span class="helper-text">Allowed: PDF only. Maximum 5 MB per file.</span>
                     <div class="form-alert error document-error" id="document-error-banner" hidden></div>
                     <div class="upload-progress" id="document-upload-progress" hidden>
                         <div class="upload-progress-bar" id="document-upload-progress-bar"></div>

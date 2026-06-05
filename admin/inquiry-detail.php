@@ -30,6 +30,7 @@ if ($inquiryId <= 0) {
 
 $contactTable = '';
 $conn = getDBConnection();
+ensureConversationTables($conn);
 if ($source === 'contact') {
     $contactTable = resolveContactInquiryTableName($conn);
     if ($contactTable === null) {

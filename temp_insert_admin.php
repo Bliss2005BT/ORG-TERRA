@@ -6,7 +6,7 @@ if (PHP_SAPI !== 'cli') {
     exit('This script is CLI-only.');
 }
 
-require_once __DIR__ . '/config/db.php';
+require_once __DIR__ . '/includes/bootstrap.php';
 
 $password = getenv('ADMIN_BOOTSTRAP_PASSWORD');
 if ($password === false || trim($password) === '') {
@@ -21,6 +21,8 @@ if ($name === '' || $email === '') {
 }
 
 $conn = getDBConnection();
+$conn->set_charset('utf8mb4');
+ensureAdminTables($conn);
 $hash = password_hash($password, PASSWORD_DEFAULT);
 $stmt = $conn->prepare('INSERT INTO admins (name, email, password) VALUES (?, ?, ?)');
 $stmt->bind_param('sss', $name, $email, $hash);

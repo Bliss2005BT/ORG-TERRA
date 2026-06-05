@@ -20,6 +20,7 @@ $userId = (int) getCurrentUserId();
 $status = 'pending';
 
 $conn = getDBConnection();
+ensureConversationTables($conn);
 $stmt = $conn->prepare(
     'INSERT INTO inquiries (user_id, listing_id, message, status)
      VALUES (?, ?, ?, ?)'

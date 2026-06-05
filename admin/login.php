@@ -8,23 +8,33 @@ if (isAdminLoggedIn()) {
 }
 
 $error = '';
-$adminEmail = 'admin@terrainvest.local';
-$adminPassword = 'TerraAdmin@123';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!isValidCsrfToken()) {
+        $error = 'Your session expired. Refresh and try again.';
+    }
+
     $email = strtolower(trim(requestString($_POST, 'email')));
     $password = requestString($_POST, 'password');
 
-    if ($email === $adminEmail && $password === $adminPassword) {
-        setAuthenticatedAdmin([
-            'admin_id' => 1,
-            'name' => 'Administrator',
-            'email' => $adminEmail,
-        ]);
-        redirectTo('dashboard.php');
-    }
+    if ($error === '') {
+        try {
+            $admin = authenticateAdminCredentials($email, $password);
+        } catch (Throwable $exception) {
+            error_log('Admin login failed: ' . $exception->getMessage());
+            $error = 'Unable to sign in right now. Please try again.';
+            $admin = null;
+        }
 
-    $error = 'Invalid admin email or password.';
+        if ($admin) {
+            setAuthenticatedAdmin($admin);
+            redirectTo('dashboard.php');
+        }
+
+        if ($error === '') {
+            $error = 'Invalid admin email or password.';
+        }
+    }
 }
 
 $adminPageTitle = 'Admin Login';
@@ -205,6 +215,7 @@ $adminPageTitle = 'Admin Login';
             <?php endif; ?>
 
             <form class="admin-login-form" method="post" id="admin-login-form" novalidate>
+                <?php echo csrfInput(); ?>
                 <div class="admin-login-field">
                     <label for="email">Admin Email</label>
                     <input id="email" name="email" type="email" placeholder="Enter email" required>

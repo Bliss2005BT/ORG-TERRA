@@ -266,9 +266,6 @@ function setAuthenticatedUser(array $user): void
 
 function getCurrentUserId(): ?int
 {
-    if (isAdminLoggedIn()) {
-        return 1;
-    }
     return isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
 }
 
@@ -1587,6 +1584,46 @@ function ensureAdminTables(mysqli $conn): void
     $isEnsured = true;
 }
 
+function getAdminByEmail(string $email): ?array
+{
+    $email = strtolower(trim($email));
+    if ($email === '') {
+        return null;
+    }
+
+    $conn = getDBConnection();
+    ensureAdminTables($conn);
+    $stmt = $conn->prepare(
+        'SELECT admin_id, name, email, password
+         FROM admins
+         WHERE email = ?
+         LIMIT 1'
+    );
+    $stmt->bind_param('s', $email);
+    $stmt->execute();
+    $admin = fetchStatementRow($stmt);
+    $stmt->close();
+    closeDBConnection($conn);
+
+    return $admin ?: null;
+}
+
+function authenticateAdminCredentials(string $email, string $password): ?array
+{
+    $admin = getAdminByEmail($email);
+    if (!$admin) {
+        return null;
+    }
+
+    if (!password_verify($password, (string) ($admin['password'] ?? ''))) {
+        return null;
+    }
+
+    unset($admin['password']);
+
+    return $admin;
+}
+
 function isAdminLoggedIn(): bool
 {
     return isset($_SESSION['admin_id'], $_SESSION['admin_email'])
@@ -1781,7 +1818,7 @@ function updateUserAccountStatus(int $userId, string $status): bool
     $stmt = $conn->prepare('UPDATE users SET account_status = ? WHERE id = ? LIMIT 1');
     $stmt->bind_param('si', $status, $userId);
     $stmt->execute();
-    $updated = $stmt->affected_rows >= 0;
+    $updated = $stmt->affected_rows > 0;
     $stmt->close();
     closeDBConnection($conn);
 

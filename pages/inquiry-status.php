@@ -11,6 +11,7 @@ if ($inquiryId <= 0) {
 }
 
 $conn = getDBConnection();
+ensureConversationTables($conn);
 $stmt = $conn->prepare(
     'SELECT i.*, u.name AS user_name, l.title AS property_title, l.location AS property_location
      FROM inquiries i

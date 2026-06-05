@@ -10,7 +10,7 @@ if (isUserLoggedIn()) {
 $flash = getFlash();
 
 ?>
-
+/* jhuheufuiediejdi*/
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -24,7 +24,7 @@ $flash = getFlash();
     <link rel="stylesheet" href="css/style.css">
     <script src="js/script.js" defer></script>
     <link rel="icon" type="image/png" href="assets/web icon.png">
-</head>
+</head> 
 <body>
     <header class="header-wrapper">
         <nav class="floating-navbar">

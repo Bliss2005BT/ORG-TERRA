@@ -119,7 +119,7 @@ CREATE TABLE IF NOT EXISTS `listing_documents` (
   `id` INT NOT NULL AUTO_INCREMENT,
   `listing_id` INT NOT NULL,
   `doc_type` VARCHAR(64) NOT NULL,
-  `file_path` VARCHAR(255) NULL,
+  `file_path` VARCHAR(255) NOT NULL,
   `verification_status` VARCHAR(64) NOT NULL DEFAULT 'Available',
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),

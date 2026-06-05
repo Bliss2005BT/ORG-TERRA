@@ -243,20 +243,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->close();
             closeDBConnection($conn);
 
-            saveListingDocuments($listingId, [
-                'document_7_12' => [
-                    'path' => $uploadedDocumentPaths['document_7_12'] ?? '',
-                    'status' => 'Available',
-                ],
-                'document_ferfar' => [
-                    'path' => $uploadedDocumentPaths['document_ferfar'] ?? '',
-                    'status' => 'Updated',
-                ],
-                'document_title_report' => [
-                    'path' => $uploadedDocumentPaths['document_title_report'] ?? '',
-                    'status' => 'Verified',
-                ],
-            ]);
+            $documentsToSave = [];
+            $documentStatuses = [
+                'document_7_12' => 'Available',
+                'document_ferfar' => 'Updated',
+                'document_title_report' => 'Verified',
+            ];
+            foreach ($uploadedDocumentPaths as $fieldName => $documentPath) {
+                $documentsToSave[$fieldName] = [
+                    'path' => $documentPath,
+                    'status' => $documentStatuses[$fieldName] ?? 'Available',
+                ];
+            }
+            saveListingDocuments($listingId, $documentsToSave);
 
             setFlash('success', 'Listing uploaded successfully');
             redirectTo('../pages/view-listing.php?id=' . $listingId);

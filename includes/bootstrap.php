@@ -259,6 +259,7 @@ function setAuthenticatedUser(array $user): void
 {
     session_regenerate_id(true);
     unset($_SESSION['csrf_token']);
+    unset($_SESSION['admin_id'], $_SESSION['admin_name'], $_SESSION['admin_email']);
     $_SESSION['user_id'] = (int) ($user['id'] ?? 0);
     $_SESSION['user_name'] = normalizeText((string) ($user['name'] ?? ''));
     $_SESSION['user_email'] = strtolower(trim((string) ($user['email'] ?? '')));
@@ -1235,9 +1236,19 @@ function deleteListingForUser(int $listingId, int $userId): bool
             }
         }
 
-        $videoPath = (string) ($listing['video'] ?? '');
-        if ($videoPath !== '' && !isExternalUrl($videoPath)) {
-            deleteStoredAsset($videoPath);
+        $videoValue = trim((string) ($listing['video'] ?? ''));
+        if ($videoValue !== '') {
+            $videoPaths = json_decode($videoValue, true);
+            if (!is_array($videoPaths)) {
+                $videoPaths = [$videoValue];
+            }
+
+            foreach ($videoPaths as $videoPath) {
+                $videoPath = trim((string) $videoPath);
+                if ($videoPath !== '' && !isExternalUrl($videoPath)) {
+                    deleteStoredAsset($videoPath);
+                }
+            }
         }
 
         foreach ($documentPaths as $documentPath) {
@@ -1652,6 +1663,7 @@ function setAuthenticatedAdmin(array $admin): void
 {
     session_regenerate_id(true);
     unset($_SESSION['csrf_token']);
+    unset($_SESSION['user_id'], $_SESSION['user_name'], $_SESSION['user_email']);
     $_SESSION['admin_id'] = (int) ($admin['admin_id'] ?? 1);
     $_SESSION['admin_name'] = normalizeText((string) ($admin['name'] ?? 'Administrator'));
     $_SESSION['admin_email'] = strtolower(trim((string) ($admin['email'] ?? '')));
@@ -1665,6 +1677,82 @@ function getCurrentAdminId(): int
 function getCurrentAdminName(): string
 {
     return $_SESSION['admin_name'] ?? 'Admin';
+}
+
+function getCurrentAdminEmail(): string
+{
+    return strtolower(trim((string) ($_SESSION['admin_email'] ?? '')));
+}
+
+function getOrCreateAdminListingUserId(): int
+{
+    if (!isAdminLoggedIn()) {
+        return 0;
+    }
+
+    $adminEmail = getCurrentAdminEmail();
+    if ($adminEmail === '' || filter_var($adminEmail, FILTER_VALIDATE_EMAIL) === false) {
+        $adminEmail = 'admin-' . getCurrentAdminId() . '@terrainvest.local';
+    }
+
+    $adminName = normalizeText(getCurrentAdminName());
+    if ($adminName === '') {
+        $adminName = 'Site Admin';
+    }
+
+    $conn = getDBConnection();
+    $stmt = $conn->prepare('SELECT id FROM users WHERE email = ? LIMIT 1');
+    $stmt->bind_param('s', $adminEmail);
+    $stmt->execute();
+    $existingUser = fetchStatementRow($stmt);
+    $stmt->close();
+
+    if ($existingUser) {
+        closeDBConnection($conn);
+        return (int) $existingUser['id'];
+    }
+
+    $password = password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT);
+    $stmt = $conn->prepare('INSERT INTO users (name, email, password, account_status) VALUES (?, ?, ?, "active")');
+    $stmt->bind_param('sss', $adminName, $adminEmail, $password);
+
+    try {
+        $stmt->execute();
+        $userId = (int) $stmt->insert_id;
+        $stmt->close();
+        closeDBConnection($conn);
+
+        return $userId;
+    } catch (mysqli_sql_exception $exception) {
+        $stmt->close();
+
+        if ((int) $exception->getCode() !== 1062) {
+            closeDBConnection($conn);
+            throw $exception;
+        }
+
+        $stmt = $conn->prepare('SELECT id FROM users WHERE email = ? LIMIT 1');
+        $stmt->bind_param('s', $adminEmail);
+        $stmt->execute();
+        $existingUser = fetchStatementRow($stmt);
+        $stmt->close();
+        closeDBConnection($conn);
+
+        return $existingUser ? (int) $existingUser['id'] : 0;
+    }
+}
+
+function getListingOwnerUserIdForCurrentSession(): int
+{
+    if (isUserLoggedIn()) {
+        return (int) getCurrentUserId();
+    }
+
+    if (isAdminLoggedIn()) {
+        return getOrCreateAdminListingUserId();
+    }
+
+    return 0;
 }
 
 function fetchAdminDashboardStats(): array

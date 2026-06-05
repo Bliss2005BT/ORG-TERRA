@@ -99,7 +99,8 @@ foreach (fetchStatementRows($stmt) as $row) {
 $stmt->close();
 closeDBConnection($conn);
 
-$savedListingIds = getSavedListingIdsForUser(getCurrentUserId());
+$currentUserId = getCurrentUserId();
+$savedListingIds = $currentUserId ? getSavedListingIdsForUser($currentUserId) : [];
 ?>
 <!DOCTYPE html>
 <html lang="en">

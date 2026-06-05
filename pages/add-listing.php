@@ -47,6 +47,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'City and state are required.';
     }
 
+    if (!validateExternalUrl($formData['maps_link'])) {
+        $errors[] = 'Enter a valid maps location link.';
+    }
+
     $allowedTypes = ['Residential', 'Commercial', 'Agricultural', 'Industrial', 'Plots'];
     if (!in_array($formData['property_type'], $allowedTypes, true)) {
         $errors[] = 'Please select a valid property type.';
@@ -209,12 +213,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$errors) {
         $location = $formData['city'] . ', ' . $formData['state'];
-        $userId = (int) getCurrentUserId();
+        $userId = getListingOwnerUserIdForCurrentSession();
         $imagesJson = json_encode($imagePaths) ?: '[]';
         $videoValue = json_encode($videoPaths) ?: '[]';
         $listingId = 0;
 
         try {
+            if ($userId <= 0) {
+                throw new RuntimeException('No valid logged-in user was available for this listing.');
+            }
+
             $conn = getDBConnection();
             $stmt = $conn->prepare(
                 'INSERT INTO listings
@@ -241,7 +249,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute();
             $listingId = (int) $stmt->insert_id;
             $stmt->close();
+            $stmt = null;
             closeDBConnection($conn);
+            $conn = null;
 
             $documentsToSave = [];
             $documentStatuses = [
@@ -260,15 +270,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             setFlash('success', 'Listing uploaded successfully');
             redirectTo('../pages/view-listing.php?id=' . $listingId);
         } catch (Throwable $exception) {
+            $databaseError = '';
+            if (isset($conn) && $conn instanceof mysqli && trim($conn->error) !== '') {
+                $databaseError = trim($conn->error);
+            }
+
+            if ($databaseError === '') {
+                $databaseError = $exception->getMessage();
+            }
+
             if (isset($stmt) && $stmt instanceof mysqli_stmt) {
                 $stmt->close();
+                $stmt = null;
             }
 
             if (isset($conn) && $conn instanceof mysqli) {
                 closeDBConnection($conn);
+                $conn = null;
             }
 
-            error_log('Listing save failed: ' . $exception->getMessage());
+            error_log('Listing save failed: ' . $databaseError);
             if ($listingId > 0) {
                 try {
                     deleteListingForUser($listingId, (int) $userId);
@@ -278,7 +299,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $cleanupUploadedAssets();
-            $errors[] = 'Unable to save your listing right now.';
+            $errors[] = 'Unable to save your listing right now. Database error: ' . $databaseError;
         }
     }
 }

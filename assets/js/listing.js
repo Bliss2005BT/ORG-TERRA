@@ -3,6 +3,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const MAX_DOCUMENT_SIZE = 5 * 1024 * 1024;
   const ALLOWED_DOCUMENT_MIME = ['application/pdf'];
   const ALLOWED_DOCUMENT_EXT = ['pdf'];
+  const documentErrorBanner = document.getElementById('document-error-banner');
+
+  if (documentErrorBanner) {
+    documentErrorBanner.hidden = true;
+    documentErrorBanner.textContent = '';
+  }
 
   const formatBytes = (size) => `${(size / (1024 * 1024)).toFixed(2)} MB`;
   const createFileList = (files) => {
@@ -12,21 +18,19 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   const showDocumentError = (message) => {
-    const banner = document.getElementById('document-error-banner');
-    if (!banner) {
+    if (!documentErrorBanner) {
       return;
     }
-    banner.textContent = message;
-    banner.hidden = false;
+    documentErrorBanner.textContent = message;
+    documentErrorBanner.hidden = false;
   };
 
   const clearDocumentError = () => {
-    const banner = document.getElementById('document-error-banner');
-    if (!banner) {
+    if (!documentErrorBanner) {
       return;
     }
-    banner.textContent = '';
-    banner.hidden = true;
+    documentErrorBanner.textContent = '';
+    documentErrorBanner.hidden = true;
   };
 
   const renderDocumentMeta = (input) => {
@@ -365,9 +369,13 @@ document.addEventListener('DOMContentLoaded', () => {
     form.addEventListener('submit', (event) => {
       clearDocumentError();
       let isValid = true;
-      const hasDocumentUploads = Array.from(documentInputs).some((input) => input.files && input.files.length > 0);
+      let selectedDocumentFile = null;
 
       documentInputs.forEach((input) => {
+        if (!selectedDocumentFile && input.files && input.files[0]) {
+          selectedDocumentFile = input.files[0];
+        }
+
         if (!validateDocumentInput(input)) {
           isValid = false;
         }
@@ -383,7 +391,7 @@ document.addEventListener('DOMContentLoaded', () => {
         submitButton.textContent = 'Uploading...';
       }
 
-      if (hasDocumentUploads && progressWrap && progressBar) {
+      if (selectedDocumentFile && progressWrap && progressBar) {
         progressWrap.hidden = false;
         let progressValue = 0;
         progressBar.style.width = '0%';

@@ -1090,12 +1090,22 @@ function ensureListingDocumentsTable(mysqli $conn): void
             id INT AUTO_INCREMENT PRIMARY KEY,
             listing_id INT NOT NULL,
             doc_type VARCHAR(64) NOT NULL,
-            file_path VARCHAR(255) NOT NULL,
+            file_path VARCHAR(255) NULL,
             verification_status VARCHAR(64) NOT NULL DEFAULT "Available",
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             INDEX idx_listing_documents_listing_id (listing_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
+
+    try {
+        $columnResult = $conn->query('SHOW COLUMNS FROM listing_documents LIKE "file_path"');
+        $column = $columnResult instanceof mysqli_result ? $columnResult->fetch_assoc() : null;
+        if (($column['Null'] ?? '') === 'NO') {
+            $conn->query('ALTER TABLE listing_documents MODIFY file_path VARCHAR(255) NULL');
+        }
+    } catch (Throwable $exception) {
+        error_log('Unable to update listing_documents.file_path nullability: ' . $exception->getMessage());
+    }
 
     $isEnsured = true;
 }

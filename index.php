@@ -162,14 +162,14 @@ $flash = getFlash();
             <div class="footer-section">
                 <h3>Contact Info</h3>
                 <p>+91 8237216527</p>
-                <p>terrainvest@gmail.com</p>
+                <p>terrainverst@gmail.com</p>
                 <p>Virar, Mumbai, Maharashtra - 401301</p>
             </div>
 
             <div class="footer-section">
                 <h3>Follow us</h3>
-                <a href="#">Instagram</a>
-                <a href="#">LinkedIn</a>
+                <a href="https://www.instagram.com/_terrainvest/">Instagram</a>
+                <a href="https://www.facebook.com/profile.php?id=61590579834711">FaceBook</a>
                 <a href="#">GitHub</a>
             </div>
         </div>

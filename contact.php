@@ -1298,7 +1298,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                             </div>
                             <div class="detail-content">
                                 <h2>Phone</h2>
-                                <a href="tel:+918446441988">+91 84464 41988</a>
+                                <a href="tel:+918237216527">+91 82372 16527</a>
                                 <p>Mon to Sat, 9:00 AM to 6:00 PM</p>
                             </div>
                         </article>
@@ -1312,7 +1312,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                             </div>
                             <div class="detail-content">
                                 <h2>Email</h2>
-                                <a href="mailto:tuscanojuan17@gmail.com">tuscanojuan17@gmail.com</a>
+                                <a href="mailto:terrainverst@gmail.com">terrainverst@gmail.com</a>
                                 <p>Replies typically within one business day</p>
                             </div>
                         </article>

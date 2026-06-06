@@ -10,7 +10,6 @@ if (isUserLoggedIn()) {
 $flash = getFlash();
 
 ?>
-/* jhuheufuiediejdi*/
 <!DOCTYPE html>
 <html lang="en">
 <head>

@@ -217,6 +217,19 @@ require_once __DIR__ . '/../includes/header.php';
                         <?php endif; ?>
                     </section>
 
+                    <?php if (!empty($listing['maps_link'])): ?>
+                    <section class="property-section">
+                        <div class="section-heading">
+                            <h2><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> Location</h2>
+                        </div>
+                        <div class="property-map-wrap">
+                            <a class="btn-outline property-map-link" href="<?php echo esc($listing['maps_link']); ?>" target="_blank" rel="noopener noreferrer">
+                                <i class="fa-solid fa-location-dot" aria-hidden="true"></i> View on Google Maps
+                            </a>
+                        </div>
+                    </section>
+                    <?php endif; ?>
+
                     <section class="property-section property-contact-actions">
                         <div class="contact-button-row">
                             <a class="btn-dark contact-seller-btn" href="<?php echo esc($contactSellerUrl); ?>">Contact Seller</a>

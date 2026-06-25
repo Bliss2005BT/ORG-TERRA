@@ -1860,7 +1860,7 @@ function getAdminListings(int $limit = 50): array
         'SELECT l.*, u.name AS seller_name,
                 (SELECT COUNT(*) FROM saved_properties s WHERE s.listing_id = l.id) AS saved_count,
                 (SELECT COUNT(*) FROM recently_viewed rv WHERE rv.listing_id = l.id) AS view_count,
-                (SELECT COUNT(*) FROM inquiries i WHERE i.property_id = l.id) AS inquiry_count
+                (SELECT COUNT(*) FROM inquiries i WHERE i.listing_id = l.id) AS inquiry_count
          FROM listings l
          INNER JOIN users u ON u.id = l.user_id
          ORDER BY l.created_at DESC, l.id DESC

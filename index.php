@@ -128,6 +128,11 @@ $flash = getFlash();
                     <h3>Secure Customer Information</h3>
                     <p>Strict protection of personal and investment data.</p>
                 </div>
+                
+                <div class="service">
+                    <h3>Flexible Buying Options</h3>
+                    <p>Choose to buy directly from verified sellers or through a trusted broker.</p>
+                </div>
             </div>
 
             <div class="our-services-content">
@@ -147,8 +152,8 @@ $flash = getFlash();
             <div class="footer-section">
                 <h3>Quick links</h3>
                 <a href="#home">home</a>
-                <a href="#packages">packages</a>
-                <a href="#query">query</a>
+                <a href="#packages">Listings</a>
+                <a href="#query">Contact</a>
             </div>
 
             <div class="footer-section">
@@ -162,14 +167,14 @@ $flash = getFlash();
                 <h3>Contact Info</h3>
                 <p>+91 8237216527</p>
                 <p>terrainverst@gmail.com</p>
-                <p>Virar, Mumbai, Maharashtra - 401301</p>
+                <p>Virar (W), Dist. Palghar</p>
             </div>
 
             <div class="footer-section">
                 <h3>Follow us</h3>
                 <a href="https://www.instagram.com/_terrainvest/">Instagram</a>
                 <a href="https://www.facebook.com/profile.php?id=61590579834711">FaceBook</a>
-                <a href="#">GitHub</a>
+                <a href="www.linkedin.com/in/juan-tuscano">LinkedIn</a>
             </div>
         </div>
 
